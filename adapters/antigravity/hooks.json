@@ -1,0 +1,56 @@
+{
+  "response-shaping": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"$HOME/.local/bin/response-shaping\" antigravity SessionStart",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "\"$HOME/.local/bin/response-shaping\" antigravity PreInvocation",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.local/bin/response-shaping\" antigravity PreToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.local/bin/response-shaping\" antigravity PostToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "\"$HOME/.local/bin/response-shaping\" antigravity PostInvocation",
+        "timeout": 65
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "\"$HOME/.local/bin/response-shaping\" antigravity Stop",
+        "timeout": 65
+      }
+    ]
+  }
+}

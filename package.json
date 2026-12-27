@@ -1,0 +1,26 @@
+{
+  "name": "response-shaping",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Cross-harness completion-message shaping plugin, ledger, and blind A/B eval harness for Claude Code, Codex, OMP, and Antigravity CLI",
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "bin": {
+    "response-shaping": "./core/cli.ts"
+  },
+  "omp": {
+    "extensions": [
+      "./adapters/omp/response-shaping.ts"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "eval:offline": "bun eval/run_fixture_eval.ts --mode offline",
+    "status": "bun install.ts status --check"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "typescript": "5.9.3"
+  }
+}

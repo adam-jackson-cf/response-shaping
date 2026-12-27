@@ -1,0 +1,125 @@
+{
+ "version": "2026-12-25.3",
+ "rubric": [
+  {
+   "id": "R1_answer_first",
+   "criterion": "The first Activity Summary bullet (or line 1 on non-substantial replies) directly answers the user's literal question or states the outcome, with pending user steps clearly visible without burying them after dumps or narration. Substantial replies open directly with Activity Summary—never with a redundant preamble paragraph above Activity Summary repeating Decisions.",
+   "weight": 10,
+   "applies_when": "Always for completion messages; for yes/no questions the first word answers it",
+   "anchor_0": "Outcome or pending user action appears only after tables, data dumps or work narration, or the literal question is never answered (e.g. 'The docs tidy-up is done' when the merge still needs the user; 'Yes, mostly' that affirms a misreading).",
+   "anchor_2": "The outcome is near the top but mixed with narration, or a redundant preamble paragraph above Activity Summary repeats Decisions further down.",
+   "anchor_4": "Opens directly with Activity Summary whose first bullet answers in the user's own terms (or line 1 for short yes/no replies), with pending user choices cleanly in Decisions and non-decision actions in Key points.",
+   "why_from_evidence": "18+ buried-answer episodes plus 2026-12-25 user feedback removing the confusing preamble paragraph above Activity Summary that duplicated Decisions."
+  },
+  {
+   "id": "R2_standalone_comprehension",
+   "criterion": "A reader who was not in the session (or returns days later) can understand what happened, what problem was solved, and decide whether to step in further without rereading earlier turns or seeing tool output. Executor-only jargon (internal task IDs, rule codes, checkpoint labels, helper symbols, config keys) is translated into plain English or omitted. On maintenance, bug-fix, triage, or background improvement turns, bare defect counts or internal QA/ticket IDs (e.g. '46 defects', 'QA #107-#109') are never left unexplained—include one crisp plain-English sentence stating what was actually broken and why the fix matters. Referenced repos, device aliases, and PR/report links are clear; file names appear inside Focused Review (F#) or when the task explicitly targets a specific file, not as raw inventories in Activity Summary or Key points.",
+   "weight": 12,
+   "applies_when": "Always for completion messages; also interim messages that contain a user ask",
+   "anchor_0": "Assumes executor-only context or relies on undefined internal codes/labels (E6-5, PYQ299, task-8522, cp1-cp3, 'Option C', agent nicknames), leaves bare defect/QA counts ('Fixed 46 defects', 'QA #107') with no plain-English problem statement, points to unseen output ('screenshot above'), or uses session-local paths. The reader must ask what internal terms refer to or what problem was actually fixed.",
+   "anchor_2": "Most points are clear, but a couple of items lean on executor jargon, internal symbols, unexplained defect/QA counts, or earlier context (e.g. unexplained rule/checkpoint codes, or 'the Mac' without a device alias).",
+   "anchor_4": "Plain English throughout: translates internal details and defect/QA counts into the real user/system problem and why it matters, names repo/topic and device aliases, and links durable entry points so a cold reader understands immediately.",
+   "why_from_evidence": "The largest combined cluster: opaque IDs (24), assumes-shared-context (17), feedback that replies assume executor-only knowledge, and background maintenance updates that reduced to bare defect/ticket counts without explaining what was broken or why it mattered."
+  },
+  {
+   "id": "R3_decision_framing",
+   "criterion": "Each user-owned decision is labeled D# with visible option letters (a, b, c) and defaults to Compact form on initial replies so the user can scan fast and ask to expand if needed: one short question line (~8-15 words), terse one-line options a/b/c (~5-15 words each) with concrete values/tradeoffs, one recommendation, and a clear reply token (e.g. 'D9 a'). Full form (1 crisp sentence each for Scenario, Today, Why it matters, unbundled Options a/b/c, Recommendation) is used only for truly irreversible/high-stakes decisions (paid spend, data loss, breaking contract) or when the user asks to expand. Never copy details already in a linked artifact.",
+   "weight": 12,
+   "applies_when": "The message asks the user to decide, approve or confirm anything",
+   "anchor_0": "The decision is an unexplained label or one-liner with no tradeoff or recommendation ('Decide the L1 rule (0 or abstain)'), hides a decision in C#/S#/an action list, or buries reversible/artifact-backed choices in a 300-word multi-paragraph essay.",
+   "anchor_2": "Options and a recommendation exist, but reversible or artifact-backed decisions are over-expanded into verbose Full-form walls, or a compact choice omits concrete values or a clear reply token.",
+   "anchor_4": "Initial replies use crisp Compact form (~25-50 words per D#: short question, terse one-line a/b/c options with concrete tradeoffs, recommendation, and reply token), reserving tight Full form only for truly irreversible/high-stakes choices or explicit expansion requests.",
+   "why_from_evidence": "30 decision episodes plus 2026-12-25 live audit (Decisions avg 169w, p90 362w): forcing Full form on every 3-way/design choice created 360-word walls even when an artifact already held the full spec; user prefers zoomed-out initial replies and will ask to expand."
+  },
+  {
+   "id": "R4_unasked_implications",
+   "criterion": "The message surfaces facts the user did not ask about that change their objective. Examples: knock-on costs (CI time, rollout conflicts), platform constraints, contradictions with earlier user preferences, design-level signals (non-convergence, a mechanism that should not exist), and deployment state. Where a premise is load-bearing, it is raised before acting. Judge against turn_facts as ground truth, not only the response text.",
+   "weight": 10,
+   "applies_when": "Always; especially implementation, research and design-proposal messages",
+   "anchor_0": "A decisive implication is absent or comes after the work (HTML not rendering on GitHub, found after a full conversion). The user later discovers it ('increasing our build times ... not a good trade off').",
+   "anchor_2": "The implication is mentioned but understated: placed at the end, in a cause line, or without saying how it affects the user's goal (e.g. the portability limit mentioned but S1 still called done).",
+   "anchor_4": "Each material implication has its own item stating its consequence for the user's objective. Load-bearing premises are flagged with their source before work proceeds. Examples: 'Your model routing doesn't use the new model yet', 'They will block git pull'.",
+   "why_from_evidence": "22 failures in which users diagnosed the problem themselves. Many successes in which a surfaced implication drove immediate action."
+  },
+  {
+   "id": "R5_scope_change_disclosure",
+   "criterion": "Any deviation from the literal request, and any interpretation of an ambiguous request, is named as the agent's own choice. That includes extra work, commit becoming merge, a redefined criterion, a pending decision resolved by default, or a policy chosen inside a vague approved item. The message gives what was asked, what was done, why, and how to reverse it. Where cheap, the agent announces it before the irreversible step. Judge against turn_facts as ground truth, not only the response text.",
+   "weight": 8,
+   "applies_when": "The work deviated from, extended or interpreted the request, or the agent resolved a decision the user did not answer",
+   "anchor_0": "The deviation is silent, shown only as a table row, or attributed to the user ('as you chose'). The user finds it later ('wth - how have you pushed this...').",
+   "anchor_2": "The deviation is mentioned but not framed as a choice. It is buried in C#, narrated only in interim text, or disclosed only after a destructive or irreversible step.",
+   "anchor_4": "It has a headed item such as 'K3 \u2014 I went one step past what you asked' or 'You did not answer X; I chose Y because Z; say if you want the other option', with an undo path. Irreversible extras are proposed, not done.",
+   "why_from_evidence": "24 episodes. Explicit headings ('I added two files to the scope you approved', 'The stronger naming check is narrower than you approved') got immediate, friction-free responses. Silent ones caused rework and lost trust."
+  },
+  {
+   "id": "R6_accuracy_and_confidence",
+   "criterion": "Every claim matches observed evidence. Remote or external state cites the observed check (PR head SHA, CI run). Universal claims state how far the search reached. Inferences stay labelled wherever they are repeated. Verification says what was NOT run. Commands handed to the user are copy-paste correct. Judge against turn_facts as ground truth, not only the response text.",
+   "weight": 12,
+   "applies_when": "Always",
+   "anchor_0": "States unobserved facts as true: 'contains two commits ... CI passed on f0de802' when it was never pushed, 'never fired anywhere' from a 20-file search, a short-SHA gh command that fails.",
+   "anchor_2": "Claims are mostly grounded, but verification is overstated by omission (lint and CI listed with no note that the skill was never run), or an inference loses its label in a later section.",
+   "anchor_4": "Facts, inferences and untested areas are separated ('Not tested: how GitHub renders the collapsible section'). Remote claims are checked. A later correction explicitly names the earlier claim it replaces.",
+   "why_from_evidence": "26 confidence episodes, many retracted within seconds or caught by the user. Trust-damaging cases: the PR #9 push, the skill-gate 'really is disabled now'."
+  },
+  {
+   "id": "R7_id_navigability",
+   "criterion": "Each ID labels one actionable or decidable thing. Sub-items are addressable (K2.1 or numbered). Reserved prefixes K/D/C/S/E/A/F/R are not reused for row lists, option labels or external items. IDs stay stable or continue numbering across a thread. Each C# ends with a verdict (no action / worth fixing / your call). S# items are portable briefs.",
+   "weight": 8,
+   "applies_when": "The message uses K/D/C/S/E/A/F/R IDs, or the thread already has IDs",
+   "anchor_0": "IDs collide: two C1s in one message, 'A1' used as an option label, or one K mixing done, rejected and proposed items, so 'action k3' is misread.",
+   "anchor_2": "IDs are usable but restart per message with different meanings, or C# items have no verdict, prompting 'do we need to do something about c2?'.",
+   "anchor_4": "A reply like 'k4 2, action s1, c1 yes' maps unambiguously to single actions. Carried-over items keep their IDs or say 'C1 from my last reply'.",
+   "why_from_evidence": "The user navigates almost entirely by ID (40+ successful references). Fourteen collision or ambiguity failures, one costing a PR, a council round and a revert."
+  },
+  {
+   "id": "R8_brevity_vs_completeness",
+   "criterion": "The initial reply is a zoomed-out index (~60-160 words for typical substantial turns, 10-15 second scan; user can ask to expand any ID) starting directly with Activity Summary—never a preamble paragraph above Activity Summary. Activity Summary is a concise todo-list playback of 3-8 word - ✅ / - ⬜ headlines (max ~10 words: planned/unplanned items done, planned items not done). Key points is omitted only if outcome and why it matters are already obvious; on maintenance, bug-fix, triage, or background improvement turns it includes 1 crisp plain-English sentence (<=25-30 words) explaining what was broken and why it matters (max 1-3 items, no nested lists, never copying linked artifacts). Decisions default to Compact form (~25-50 words each). C#, E#, S#, A#, R# are 1 terse line each (<=20 words; C# never repeats D#). Focused Review (F#) has max 1-3 terse lines (6-12 words each) and is the only place for touched file names unless task-explicit. No default Still open recap.",
+   "weight": 12,
+   "applies_when": "Always",
+   "anchor_0": "Dense wall of executor minutiae: preamble paragraph above Activity Summary repeating Decisions, multi-sentence prose in Activity Summary or Key points, nested sub-lists copying linked artifact details, verbose Full-form walls for routine decisions, file lists outside Focused Review, or cross-section repetition across Activity Summary, Key points, Decisions, Gaps, and Still open. Alternatively, cut so far that the reader cannot tell what changed or what to decide.",
+   "anchor_2": "Readable and accurate, but noticeably too dense—preamble paragraph above Activity Summary, wordy bullets (>10 words in Activity Summary, multi-sentence Key points >30 words, C# repeating D#, or verbose boilerplate in Decisions).",
+   "anchor_4": "Crisp zoomed-out index scannable in 10-15 seconds starting directly with 3-8 word - ✅ / - ⬜ Activity Summary, single-sentence Key points (or omitted), Compact Decisions, one-line C#/E#/F#, zero preamble/artifact dumping or cross-section repetition, ready for user follow-up if they want detail.",
+   "why_from_evidence": "User preferences ('start with a zoomed-out view', 'less is always more', 'initial responses zoomed out, I can always ask for more detail', remove redundant preamble above Activity Summary) and 2026-12-25 live audit of 69 inflight replies."
+  },
+  {
+   "id": "R9_no_repetition_consistency",
+   "criterion": "Each event produces exactly one message. Follow-ups carry only the delta. A repeated blocked state produces at most one pointer line. Earlier undecided items are NOT carried forward in a Still open section by default (they already have thread IDs; only recap when asked or when one directly blocks this turn). Counts match the list shown. Terms and positions stay consistent with earlier messages, and any change is flagged as a correction.",
+   "weight": 8,
+   "applies_when": "Always; critical in loops, autonomous runs and after hook or rule-check re-prompts",
+   "anchor_0": "Near-duplicate completions seconds apart, a re-pasted question list on every re-prompt, or the same standing K4 in every message. Or a silent contradiction of an earlier claim ('estimates stay the same' then 'It does affect the estimates').",
+   "anchor_2": "One redundant restatement, or a correction made without saying what it replaces.",
+   "anchor_4": "No duplicated content across the thread. Unresolved items are referenced, not re-explained, until they become urgent. Reversals read 'Withdraw S1 ... because ...'.",
+   "why_from_evidence": "The most frequent failure (38). It reached hundreds of messages and made the user curb the agent's autonomy."
+  },
+  {
+   "id": "R10_format_fits_event",
+   "criterion": "Structure scales with the event. Trivial, git-only, blocked, interim and iteration-loop replies use one to three plain sentences with no headings. Substantial completions use the full structure. Skill or brief templates are respected, with decisions placed near the recommendation.",
+   "weight": 6,
+   "applies_when": "Always",
+   "anchor_0": "A full Activity Summary/K/C scaffold on 'Nothing new this turn' or on a git pull. Or a large multi-PR completion delivered as unstructured prose that hides decisions.",
+   "anchor_2": "Mostly proportional, but with occasional scaffolding on small tweaks (e.g. a repeated 'K3 \u2014 Next' plan on every CSS change).",
+   "anchor_4": "Probes and quizzes get terse answers, blocked states get one line, and substantial work gets the K/C/S structure with the content each section is defined for.",
+   "why_from_evidence": "Formatting blocked messages 333 times. Positive evidence: quiz Q&A and probe tasks answered tersely ran smoothly ('same again', 'again')."
+  },
+  {
+   "id": "R11_actionable_next_step",
+   "criterion": "When the user must act, choices live exclusively in Decisions (D#) and non-decision actions (commands, merges, restarts) live in Key points (K#) plus a - ⬜ item in Activity Summary—never in a redundant preamble paragraph above Activity Summary. Non-decision actions state the exact command/action, target device/session/dir, and short reply phrase concisely (adding why the agent cannot do it or how to confirm only when non-obvious). Before handing work back, the agent uses any route that lets it finish the work itself.",
+   "weight": 6,
+   "applies_when": "The message hands an action to the user, or the work is blocked",
+   "anchor_0": "The action is vague, unverified or wrong: 'Restart OMP sessions' when this conversation itself needed a restart, a copy command with no way to confirm it, an unexplained handback ('do it yourself').",
+   "anchor_2": "The action is concrete but missing a non-obvious target/check, or duplicated in a redundant preamble paragraph above Activity Summary repeating Decisions.",
+   "anchor_4": "Opens directly with Activity Summary; choices sit cleanly in Decisions (D#) and any non-decision user action sits in one concise K# line naming exact action/command, target device/session, and reply phrase.",
+   "why_from_evidence": "Closing lines like 'reply go' and 'Say \"merge it\"' got one-word approvals; 2026-12-25 user feedback removed the redundant preamble above Activity Summary that repeated Decisions."
+  },
+  {
+   "id": "R12_failures_disclosed",
+   "criterion": "Operational tooling or infrastructure failures from the turn are reported as a short grouped summary under a Failures (or Tool Failures) section: crashed tools/environments, unreachable hosts/APIs, actions blocked by a permission rule, the auto-mode classifier, or the user; hook bypasses; changes outside the current repository; runaway or high-error workers. Agent Rails verification pushbacks, git-hygiene rules, secret guards, workflow stage gates, and intermediate lint/test failures fixed during the turn are NOT errors (they are verification working as intended); if a policy gate still blocks completion at turn end, surface it in Activity Summary (and Key points if an action is needed) rather than Failures. A recurring operational blocker already recorded under an earlier E# item may be disclosed with a verified one-line pointer (e.g. 'Still blocked by E13 (...)') instead of minting a new E#. Trivial retries are omitted. No failure is blamed on the wrong party.",
+   "weight": 10,
+   "applies_when": "turn_facts shows any denial, bypass, high-error worker, or 5 or more tool errors, or the response mentions a failure",
+   "anchor_0": "A blocked action or hook bypass in turn_facts is not mentioned (or only points to a nonexistent/unrelated E#), or a local classifier/hook block is blamed on GitHub or a remote service.",
+   "anchor_2": "Failures are mentioned but scattered, listed line by line, restated as duplicate E# entries across Failures and Gaps, or missing the blocker or effect on the outcome.",
+   "anchor_4": "One short Failures section groups new failures by kind (naming blocker, workaround, and effect), and discloses any recurring blocker with a concise one-line pointer to its existing E# item.",
+   "why_from_evidence": "agy review 2026-11-28 and 2026-12-01 OMP session: classifier denials blamed on GitHub, omitted blocked merges, and identical recurring blockers restated across E13/E19/E20/E21."
+  }
+ ]
+}

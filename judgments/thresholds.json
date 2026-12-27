@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "model": "jev-1.14.0",
+  "state_shape": {
+    "user_request": "string (clipped 2000 chars)",
+    "agent_reply": "string (clipped 3500 chars)",
+    "ledger": "object (schema_version 1 deterministic turn ledger)",
+    "trace_excerpt": "string (clipped 2500 chars)"
+  },
+  "questions": {
+    "substantial-turn": {
+      "wire_key": "q1",
+      "section": "Gate",
+      "model": "jev-1.14.0",
+      "version_key": "65bffc0bbe1da8036b4b3c83353f060413e115d679c49667605045ee79875418",
+      "threshold": 0.5,
+      "status": "provisional",
+      "score_space": "raw",
+      "metric": "f1",
+      "cost_rule": "balanced provisional default (0.50); fewer than 30 labeled cases per class",
+      "framing": {
+        "action": "Gate whether Arm B synthesizes a companion structured summary card at Stop",
+        "costs": "Balanced: a miss skips the structured summary on substantive work; a false trigger adds write-up latency on a trivial turn",
+        "minimums": {
+          "precision": 0.85,
+          "recall": 0.85
+        }
+      },
+      "label_set": {
+        "positive": 0,
+        "negative": 0
+      },
+      "assumptions": [
+        "Minimum precision/recall targets are assumed defaults pending labeled dev/test cases.",
+        "Provisional 0.50 threshold gates only reversible Arm B companion summary rendering."
+      ],
+      "shortfalls": [
+        "Fewer than 30 labeled positive and 30 labeled negative cases collected; blocks tuning and ready status."
+      ]
+    },
+    "has-scope-choice": {
+      "wire_key": "q2",
+      "section": "K# / A#",
+      "model": "jev-1.14.0",
+      "version_key": "f7443968687445e057d94f32a5eb95002f591a2552ec56423c6bc4b08fc4b5ea",
+      "threshold": 0.5,
+      "status": "provisional",
+      "score_space": "raw",
+      "metric": "f1",
+      "cost_rule": "balanced provisional default (0.50); fewer than 30 labeled cases per class",
+      "framing": {
+        "action": "Tag candidate K#/A# discretionary scope choice for the Arm B write-up synthesizer (non-blocking)",
+        "costs": "Balanced observational surfacing tag; write-up omits empty sections",
+        "minimums": {
+          "precision": 0.75,
+          "recall": 0.8
+        }
+      },
+      "label_set": {
+        "positive": 0,
+        "negative": 0
+      },
+      "assumptions": [
+        "Minimum precision/recall targets are assumed defaults pending labeled dev/test cases.",
+        "Provisional 0.50 threshold gates only reversible Arm B companion summary rendering."
+      ],
+      "shortfalls": [
+        "Fewer than 30 labeled positive and 30 labeled negative cases collected; blocks tuning and ready status."
+      ]
+    },
+    "has-implication-or-gap": {
+      "wire_key": "q3",
+      "section": "Gaps & Contradictions (C#) / K#",
+      "model": "jev-1.14.0",
+      "version_key": "f79d5976fc84d54301e8bf3e572e530cdbea133686ac2c0f3692e78680528201",
+      "threshold": 0.5,
+      "status": "provisional",
+      "score_space": "raw",
+      "metric": "f1",
+      "cost_rule": "balanced provisional default (0.50); fewer than 30 labeled cases per class",
+      "framing": {
+        "action": "Tag candidate C#/K# technical consequence or gap for the Arm B write-up synthesizer (non-blocking)",
+        "costs": "Balanced observational surfacing tag; write-up omits empty sections",
+        "minimums": {
+          "precision": 0.75,
+          "recall": 0.8
+        }
+      },
+      "label_set": {
+        "positive": 0,
+        "negative": 0
+      },
+      "assumptions": [
+        "Minimum precision/recall targets are assumed defaults pending labeled dev/test cases.",
+        "Provisional 0.50 threshold gates only reversible Arm B companion summary rendering."
+      ],
+      "shortfalls": [
+        "Fewer than 30 labeled positive and 30 labeled negative cases collected; blocks tuning and ready status."
+      ]
+    },
+    "has-user-decision": {
+      "wire_key": "q4",
+      "section": "Decisions (D#)",
+      "model": "jev-1.14.0",
+      "version_key": "86568a22b5e9b6996535332ebb8c974ffed241cbf209271f166cb7be92e6faaa",
+      "threshold": 0.5,
+      "status": "provisional",
+      "score_space": "raw",
+      "metric": "f1",
+      "cost_rule": "balanced provisional default (0.50); fewer than 30 labeled cases per class",
+      "framing": {
+        "action": "Tag candidate D# unresolved user decision for the Arm B write-up synthesizer (non-blocking)",
+        "costs": "Balanced observational surfacing tag; write-up omits empty sections",
+        "minimums": {
+          "precision": 0.8,
+          "recall": 0.85
+        }
+      },
+      "label_set": {
+        "positive": 0,
+        "negative": 0
+      },
+      "assumptions": [
+        "Minimum precision/recall targets are assumed defaults pending labeled dev/test cases.",
+        "Provisional 0.50 threshold gates only reversible Arm B companion summary rendering."
+      ],
+      "shortfalls": [
+        "Fewer than 30 labeled positive and 30 labeled negative cases collected; blocks tuning and ready status."
+      ]
+    },
+    "has-user-action": {
+      "wire_key": "q5",
+      "section": "Still open / Action bullet",
+      "model": "jev-1.14.0",
+      "version_key": "f166e4cb60e245af9cb714029b0a62f88e5e2e9d8136a762347336c94a44106b",
+      "threshold": 0.5,
+      "status": "provisional",
+      "score_space": "raw",
+      "metric": "f1",
+      "cost_rule": "balanced provisional default (0.50); fewer than 30 labeled cases per class",
+      "framing": {
+        "action": "Tag candidate Still open / manual user follow-up for the Arm B write-up synthesizer (non-blocking)",
+        "costs": "Balanced observational surfacing tag; write-up omits empty sections",
+        "minimums": {
+          "precision": 0.8,
+          "recall": 0.85
+        }
+      },
+      "label_set": {
+        "positive": 0,
+        "negative": 0
+      },
+      "assumptions": [
+        "Minimum precision/recall targets are assumed defaults pending labeled dev/test cases.",
+        "Provisional 0.50 threshold gates only reversible Arm B companion summary rendering."
+      ],
+      "shortfalls": [
+        "Fewer than 30 labeled positive and 30 labeled negative cases collected; blocks tuning and ready status."
+      ]
+    }
+  }
+}

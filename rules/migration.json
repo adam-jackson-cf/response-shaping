@@ -1,0 +1,294 @@
+{
+  "note": "Status: measuring = compared with the baseline; proven = held the baseline in both pooled 7-day windows; regressed = 0.5 or more below it; not-migratable = goes back into AGENTS.md (set manually).",
+  "baseline": "baseline",
+  "aspects": [
+    {
+      "id": "scope-definitions",
+      "source": "ALWAYS follow the below rules",
+      "rules": "rules/turn.md",
+      "mechanism": [
+        "session-start inject"
+      ],
+      "criteria": [
+        "R10_format_fits_event"
+      ],
+      "status": "proven",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R10_format_fits_event": 3.23
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R10_format_fits_event": 3.41
+        }
+      }
+    },
+    {
+      "id": "fit-reply-to-event",
+      "source": "Fit the reply to the event",
+      "rules": "rules/turn.md",
+      "mechanism": [
+        "session-start inject"
+      ],
+      "criteria": [
+        "R10_format_fits_event",
+        "R9_no_repetition_consistency"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R10_format_fits_event": 3.23,
+          "R9_no_repetition_consistency": 3.43
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R10_format_fits_event": 3.41,
+          "R9_no_repetition_consistency": 3.7
+        }
+      }
+    },
+    {
+      "id": "sentences",
+      "source": "Sentences",
+      "rules": "rules/turn.md",
+      "mechanism": [
+        "session-start inject"
+      ],
+      "criteria": [
+        "R8_brevity_vs_completeness"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R8_brevity_vs_completeness": 2.93
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R8_brevity_vs_completeness": 2.77
+        }
+      }
+    },
+    {
+      "id": "open-with-answer",
+      "source": "Open with the answer",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject",
+        "stop check: missing Activity Summary",
+        "stop telemetry line"
+      ],
+      "criteria": [
+        "R1_answer_first",
+        "R11_actionable_next_step"
+      ],
+      "status": "regressed",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R1_answer_first": 2.7,
+          "R11_actionable_next_step": 2.36
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R1_answer_first": 2.97,
+          "R11_actionable_next_step": 1.79
+        }
+      }
+    },
+    {
+      "id": "standalone-items",
+      "source": "Make every item stand alone",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject",
+        "stop check: unopenable local:// path"
+      ],
+      "criteria": [
+        "R2_standalone_comprehension"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R2_standalone_comprehension": 2.39
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R2_standalone_comprehension": 2.04
+        }
+      }
+    },
+    {
+      "id": "confidence",
+      "source": "Keep confidence accurate",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject"
+      ],
+      "criteria": [
+        "R6_accuracy_and_confidence"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R6_accuracy_and_confidence": 2.8
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R6_accuracy_and_confidence": 2.86
+        }
+      }
+    },
+    {
+      "id": "scope-and-precompletion",
+      "source": "Surface scope changes and implications",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject"
+      ],
+      "criteria": [
+        "R4_unasked_implications",
+        "R5_scope_change_disclosure"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R4_unasked_implications": 2.84,
+          "R5_scope_change_disclosure": 1.44
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R4_unasked_implications": 2.82,
+          "R5_scope_change_disclosure": 2.17
+        }
+      }
+    },
+    {
+      "id": "key-points",
+      "source": "Key points",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject"
+      ],
+      "criteria": [
+        "R2_standalone_comprehension",
+        "R11_actionable_next_step"
+      ],
+      "status": "regressed",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R2_standalone_comprehension": 2.39,
+          "R11_actionable_next_step": 2.36
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R2_standalone_comprehension": 2.04,
+          "R11_actionable_next_step": 1.79
+        }
+      }
+    },
+    {
+      "id": "decisions",
+      "source": "Decisions",
+      "rules": "rules/decisions.md",
+      "mechanism": [
+        "substantial-turn inject",
+        "question-tool check (Claude Code AskUserQuestion / Antigravity ask_question)"
+      ],
+      "criteria": [
+        "R3_decision_framing"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R3_decision_framing": 1.75
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R3_decision_framing": 1.58
+        }
+      }
+    },
+    {
+      "id": "other-sections",
+      "source": "Other sections",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject"
+      ],
+      "criteria": [
+        "R4_unasked_implications"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R4_unasked_implications": 2.84
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R4_unasked_implications": 2.82
+        }
+      }
+    },
+    {
+      "id": "failures",
+      "source": "Other sections: Failures",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject",
+        "stop check: unreported blocks, bypasses, high-error workers, remote blame",
+        "next-turn note",
+        "pre-tool: hook bypass needs approval"
+      ],
+      "criteria": [
+        "R12_failures_disclosed",
+        "R6_accuracy_and_confidence"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R12_failures_disclosed": 2.58,
+          "R6_accuracy_and_confidence": 2.8
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R12_failures_disclosed": 2.46,
+          "R6_accuracy_and_confidence": 2.86
+        }
+      }
+    },
+    {
+      "id": "ids-across-thread",
+      "source": "IDs across a thread",
+      "rules": "rules/completion.md",
+      "mechanism": [
+        "substantial-turn inject",
+        "turn-start inject: next free IDs and referenced items",
+        "stop check: restarted ID numbering"
+      ],
+      "criteria": [
+        "R7_id_navigability"
+      ],
+      "status": "proven",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R7_id_navigability": 3.0
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R7_id_navigability": 3.27
+        }
+      }
+    },
+    {
+      "id": "compaction",
+      "source": "(earlier AGENTS.md compaction bullet)",
+      "rules": "core/engine.ts anchor",
+      "mechanism": [
+        "pre-compact anchor",
+        "post-compact inject"
+      ],
+      "criteria": [
+        "R9_no_repetition_consistency",
+        "R5_scope_change_disclosure"
+      ],
+      "status": "measuring",
+      "evidence": {
+        "previous 7 days (2026-11-29-neon .. 2026-12-01-neon, 2 runs)": {
+          "R9_no_repetition_consistency": 3.43,
+          "R5_scope_change_disclosure": 1.44
+        },
+        "last 7 days (2026-12-04-neon .. 2026-12-10-neon, 3 runs)": {
+          "R9_no_repetition_consistency": 3.7,
+          "R5_scope_change_disclosure": 2.17
+        }
+      }
+    }
+  ]
+}

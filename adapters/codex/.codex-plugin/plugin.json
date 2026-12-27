@@ -1,0 +1,9 @@
+{
+  "name": "response-shaping",
+  "version": "0.3.0",
+  "description": "Completion-message rules and checks for agent replies.",
+  "interface": {
+    "displayName": "Response shaping",
+    "shortDescription": "Completion-message rules and checks"
+  }
+}

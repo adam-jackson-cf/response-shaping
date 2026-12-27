@@ -1,0 +1,13 @@
+{
+  "name": "response-shaping-local",
+  "owner": {
+    "name": "local"
+  },
+  "plugins": [
+    {
+      "name": "response-shaping",
+      "source": "./adapters/claude",
+      "description": "Completion-message rules and checks for agent replies."
+    }
+  ]
+}

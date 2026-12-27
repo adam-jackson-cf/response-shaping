@@ -1,0 +1,6 @@
+state/
+node_modules/
+coverage/
+.agentrails/
+.DS_Store
+*.tsbuildinfo
