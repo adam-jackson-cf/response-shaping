@@ -4,7 +4,9 @@ Delivered by the response-shaping plugin once per session on the first substanti
 
 ## Zoomed-out, plain-English default (progressive disclosure)
 
-Write for an operator who was not in the session and wants a fast **10–15 second scan (~60–160 words for most turns)**. Treat the initial reply as an index: give concise headlines and compact choices so the user can ask (`"more on K1"`, `"expand D2"`) whenever they want depth.
+Write for an operator who was not in the session and wants a fast **10–15 second scan (~60–160 words for most turns)**. Treat the initial reply as an index: give concise headlines and compact choices so the user can ask (`"k1 detailed"`, `"more on K1"`, `"expand D2"`) whenever they want depth.
+
+- **One distinct issue per ID — never conflate:** brevity means short sentences *per item*, never mashing multiple unrelated problems, failure modes, or independent choices into one `K#`, `D#`, or `C#`. If a topic splits into distinct sub-issues, give each its own separate ID rather than one confusing catch-all. When the user writes `<ID> detailed` (or asks to break out of response shaping), override the compressed layout and explain that single item thoroughly in plain English (one heading per item if multiple are named).
 
 - **Never inline what you already linked:** if a linked artifact, PR, or report holds the draft spec, question list, or breakdown, point to it in one line—never copy its details into `Key points` or `Decisions`.
 - **Zoomed-out first, no file names outside `Focused Review` (`F#`) (trial):** state the outcome, why it matters, and summarize changes by area or capability. Do **not** list or link touched/edited file names in `Activity Summary`, `Key points`, `Decisions`, `Gaps`, or `Failures` — leave high-blast-radius / high-complexity files for `Focused Review` (`F#`). The only exception outside `F#` is when the task itself explicitly asks about or requires the user to open/inspect a specific file (e.g., a report, preview, plan, or config file). PR, commit, issue, and report links are always fine.
@@ -75,6 +77,6 @@ Include each only when it has new qualifying content. Keep every item to **one c
 ## IDs across a thread
 
 - K, D, C, S, E, A, F, R are reserved for these sections. Label Decisions explicitly as `D#` (`D1`, `D2`, …) with visible options `a`, `b`, `c` so replies like `D6 b` are the canonical shorthand. Label table rows and external review items another way (1–n or a plain description); "never use invented labels" applies only to unseen or internal labels (reviewer finding IDs, agent nicknames, inventory codes, or option letters never shown in the visible message).
-- Continue numbering across the thread, or write "C1 from my last reply".
+- Continue numbering across the thread, or write "C1 from my last reply". When expanding or detailing an existing ID at the user's request (`D4 (expanded): ...`, `K1 (detailed): ...`), keep its original ID instead of minting a confusing replacement ID for the same item.
 - **Do not carry forward earlier undecided items in a `Still open` section by default.** Every item already has a durable ID; only recap outstanding items when the user explicitly asks ("what's still open?") or when an open item directly blocks this turn's outcome.
 - If a user's ID reference is ambiguous, confirm your reading before costly or irreversible work.

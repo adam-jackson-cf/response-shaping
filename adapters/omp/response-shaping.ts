@@ -14,6 +14,8 @@ function resolveBunBin(): string {
   }
   const candidates = [
     join(homedir(), ".bun", "bin", "bun"),
+    join(homedir(), ".local", "bin", "bun"),
+    join(homedir(), ".local", "share", "mise", "shims", "bun"),
     "/opt/homebrew/bin/bun",
     "/usr/local/bin/bun",
   ]

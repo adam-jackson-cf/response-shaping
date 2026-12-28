@@ -234,6 +234,9 @@ function cleanupLegacyClaudeProfile(dir: string): void {
 }
 
 export function claudeInstall(): void {
+  if (!config.defaultCommandExists('claude')) {
+    throw new Error('claude CLI not found on PATH; install Claude Code first or omit claude from --harness.');
+  }
   const [, listOut] = runCmd(['claude', 'plugin', 'marketplace', 'list']);
   if (listOut.includes(LEGACY_MARKETPLACE)) {
     for (const d of claudeDirs()) {
@@ -255,21 +258,33 @@ export function claudeInstall(): void {
   if (listOut.includes(MARKETPLACE)) {
     if (registeredPath && path.resolve(registeredPath) !== path.resolve(ROOT)) {
       runCmd(['claude', 'plugin', 'marketplace', 'remove', MARKETPLACE]);
-      runCmd(['claude', 'plugin', 'marketplace', 'add', ROOT]);
+      const [addCode, addOut] = runCmd(['claude', 'plugin', 'marketplace', 'add', ROOT]);
+      if (addCode !== 0) throw new Error(`claude plugin marketplace add failed: ${addOut}`);
     } else {
       runCmd(['claude', 'plugin', 'marketplace', 'update', MARKETPLACE]);
     }
   } else {
-    runCmd(['claude', 'plugin', 'marketplace', 'add', ROOT]);
+    const [addCode, addOut] = runCmd(['claude', 'plugin', 'marketplace', 'add', ROOT]);
+    if (addCode !== 0) throw new Error(`claude plugin marketplace add failed: ${addOut}`);
   }
-  for (const d of claudeDirs()) {
+  const targets = claudeDirs();
+  if (targets.length === 0) targets.push(path.join(HOME, '.claude'));
+  let enabledCount = 0;
+  let lastErr = '';
+  for (const d of targets) {
     const env = { CLAUDE_CONFIG_DIR: d };
     const [code, res] = runCmd(['claude', 'plugin', 'install', PLUGIN, '--scope', 'user'], env);
     if (code !== 0 || res.toLowerCase().includes('already')) {
       runCmd(['claude', 'plugin', 'update', PLUGIN, '--scope', 'user'], env);
     }
     runCmd(['claude', 'plugin', 'enable', PLUGIN, '--scope', 'user'], env);
-    console.log(`claude: ${d}: ${claudeEnabled(d) ? 'enabled' : 'NOT enabled: ' + res.slice(-200)}`);
+    const ok = claudeEnabled(d);
+    if (ok) enabledCount += 1;
+    else lastErr = res.slice(-200);
+    console.log(`claude: ${d}: ${ok ? 'enabled' : 'NOT enabled: ' + lastErr}`);
+  }
+  if (enabledCount === 0) {
+    throw new Error(`claude plugin ${PLUGIN} could not be enabled${lastErr ? `: ${lastErr}` : ''}`);
   }
 }
 
@@ -281,40 +296,55 @@ export function claudeUninstall(): void {
   runCmd(['claude', 'plugin', 'marketplace', 'remove', MARKETPLACE]);
 }
 
-export function codexEnabled(): boolean {
+export function codexEnabled(configPath = CODEX_CONFIG): boolean {
   try {
-    return fs.readFileSync(CODEX_CONFIG, 'utf8').includes(`[plugins."${PLUGIN}"]`);
+    return fs.readFileSync(configPath, 'utf8').includes(`[plugins."${PLUGIN}"]`);
+  } catch {
+    return false;
+  }
+}
+
+export function codexMarketplaceMatches(configPath = CODEX_CONFIG, root = ROOT): boolean {
+  try {
+    const cfg = fs.readFileSync(configPath, 'utf8');
+    const secRe = new RegExp(`\\[marketplaces\\.${MARKETPLACE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]([\\s\\S]*?)(?:\\n\\[|$)`);
+    const m = cfg.match(secRe);
+    if (!m) return true;
+    const srcMatch = m[1]!.match(/^\s*source\s*=\s*"([^"]+)"/m);
+    if (!srcMatch) return true;
+    return path.resolve(srcMatch[1]!) === path.resolve(root);
   } catch {
     return false;
   }
 }
 
 export function codexInstall(): void {
+  if (!config.defaultCommandExists('codex')) {
+    throw new Error('codex CLI not found on PATH; install Codex CLI first or omit codex from --harness.');
+  }
   const [, out] = runCmd(['codex', 'plugin', 'marketplace', 'list']);
   if (out.includes(LEGACY_MARKETPLACE)) {
     runCmd(['codex', 'plugin', 'remove', LEGACY_PLUGIN]);
     runCmd(['codex', 'plugin', 'marketplace', 'remove', LEGACY_MARKETPLACE]);
   }
   if (out.includes(MARKETPLACE)) {
-    let configHasPath = false;
-    try {
-      const cfg = fs.readFileSync(CODEX_CONFIG, 'utf8');
-      configHasPath = cfg.includes(`source = "${ROOT}"`);
-    } catch {
-      configHasPath = false;
-    }
-    if (!configHasPath) {
+    if (!codexMarketplaceMatches()) {
       runCmd(['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE]);
-      runCmd(['codex', 'plugin', 'marketplace', 'add', ROOT]);
+      const [addCode, addOut] = runCmd(['codex', 'plugin', 'marketplace', 'add', ROOT]);
+      if (addCode !== 0) throw new Error(`codex plugin marketplace add failed: ${addOut}`);
     } else {
       runCmd(['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE]);
     }
   } else {
-    runCmd(['codex', 'plugin', 'marketplace', 'add', ROOT]);
+    const [addCode, addOut] = runCmd(['codex', 'plugin', 'marketplace', 'add', ROOT]);
+    if (addCode !== 0) throw new Error(`codex plugin marketplace add failed: ${addOut}`);
   }
   const [code, res] = runCmd(['codex', 'plugin', 'add', PLUGIN]);
   const lastLine = res ? res.split(/\r?\n/).pop() : String(code);
   console.log(`codex: plugin add -> ${lastLine}`);
+  if (code !== 0 && !codexEnabled()) {
+    throw new Error(`codex plugin add failed: ${res || `exit ${code}`}`);
+  }
   console.log('codex: ACTION: open Codex and run /hooks once to trust the response-shaping hooks.');
 }
 
@@ -324,53 +354,84 @@ export function codexUninstall(): void {
   runCmd(['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE]);
 }
 
-function ompListed(text: string): boolean {
-  return text.includes(OMP_EXT) || LEGACY_OMP_EXTS.some((entry) => text.includes(entry));
-}
-
-export function ompInstall(): void {
-  if (!fs.existsSync(OMP_CONFIG)) {
-    console.log(`omp: skipped (${OMP_CONFIG} not found)`);
-    return;
-  }
-  let text = fs.readFileSync(OMP_CONFIG, 'utf8');
-  let changed = false;
-  for (const legacy of LEGACY_OMP_EXTS) {
-    if (legacy !== OMP_EXT && text.includes(legacy)) {
-      text = text.replaceAll(`  - ${legacy}\n`, text.includes(OMP_EXT) ? '' : `  - ${OMP_EXT}\n`);
-      changed = true;
-      console.log(`omp: migrated config.yml entry to ${OMP_EXT}`);
+function ompStaleEntries(extPath = OMP_EXT, prevRoot: string | null = recordedRoot()): string[] {
+  const stale = new Set<string>(LEGACY_OMP_EXTS);
+  if (prevRoot && path.resolve(prevRoot) !== path.resolve(extPath)) {
+    stale.add(prevRoot);
+    if (prevRoot.startsWith(`${HOME}${path.sep}`)) {
+      stale.add(`~/${path.relative(HOME, prevRoot)}`);
     }
   }
-  if (!text.includes(OMP_EXT)) {
-    if (/^extensions:\n/m.test(text)) {
-      text = text.replace(/^extensions:\n/m, `extensions:\n  - ${OMP_EXT}\n`);
+  stale.delete(extPath);
+  return [...stale];
+}
+
+function ompListed(text: string, extPath = OMP_EXT): boolean {
+  return text.includes(extPath) || LEGACY_OMP_EXTS.some((entry) => text.includes(entry));
+}
+
+export function ompInstall(
+  configPath = OMP_CONFIG,
+  extPath = OMP_EXT,
+  prevRoot: string | null = recordedRoot(),
+): void {
+  if (!fs.existsSync(configPath)) {
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, `extensions:\n  - ${extPath}\n`, 'utf8');
+    console.log(`omp: created ${configPath} with extension ${extPath}`);
+    if (configPath === OMP_CONFIG) stripSection(OMP_AGENTS);
+    return;
+  }
+  let text = fs.readFileSync(configPath, 'utf8');
+  let changed = false;
+  for (const stale of ompStaleEntries(extPath, prevRoot)) {
+    if (text.includes(`  - ${stale}\n`)) {
+      text = text.replaceAll(`  - ${stale}\n`, text.includes(extPath) ? '' : `  - ${extPath}\n`);
+      changed = true;
+      console.log(`omp: migrated config.yml entry to ${extPath}`);
+    } else if (text.includes(`  - ${stale}`)) {
+      text = text.replaceAll(`  - ${stale}`, text.includes(extPath) ? '' : `  - ${extPath}`);
+      changed = true;
+      console.log(`omp: migrated config.yml entry to ${extPath}`);
+    }
+  }
+  if (!text.includes(extPath)) {
+    if (/^extensions:[ \t]*\n/m.test(text)) {
+      text = text.replace(/^extensions:[ \t]*\n/m, `extensions:\n  - ${extPath}\n`);
     } else {
-      text = `${text.trimEnd()}\nextensions:\n  - ${OMP_EXT}\n`;
+      const prefix = text.trimEnd();
+      text = prefix ? `${prefix}\nextensions:\n  - ${extPath}\n` : `extensions:\n  - ${extPath}\n`;
     }
     changed = true;
     console.log('omp: extension added to config.yml');
   }
-  if (changed) fs.writeFileSync(OMP_CONFIG, text, 'utf8');
-  stripSection(OMP_AGENTS);
+  if (changed) fs.writeFileSync(configPath, text, 'utf8');
+  if (configPath === OMP_CONFIG) stripSection(OMP_AGENTS);
 }
 
-export function ompUninstall(): void {
-  if (fs.existsSync(OMP_CONFIG)) {
-    let text = fs.readFileSync(OMP_CONFIG, 'utf8');
+export function ompUninstall(
+  configPath = OMP_CONFIG,
+  extPath = OMP_EXT,
+  prevRoot: string | null = recordedRoot(),
+): void {
+  if (fs.existsSync(configPath)) {
+    let text = fs.readFileSync(configPath, 'utf8');
     let changed = false;
-    for (const entry of [OMP_EXT, ...LEGACY_OMP_EXTS]) {
-      if (text.includes(`  - ${entry}\n`)) {
-        text = text.replaceAll(`  - ${entry}\n`, '');
+    for (const entry of [extPath, ...ompStaleEntries(extPath, prevRoot)]) {
+      const lineRe = new RegExp(`^[ \\t]*-[ \\t]+${entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*\\r?\\n?`, 'gm');
+      if (lineRe.test(text)) {
+        text = text.replace(lineRe, '');
         changed = true;
       }
     }
     if (changed) {
-      fs.writeFileSync(OMP_CONFIG, text, 'utf8');
+      // Remove bare `extensions:` header if no list items remain beneath it.
+      text = text.replace(/^extensions:[ \t]*\r?\n(?=(?:[^ \t\r\n-]|$))/gm, '');
+      fs.writeFileSync(configPath, text, 'utf8');
       console.log('omp: extension removed from config.yml');
     }
   }
-  restoreSection(OMP_AGENTS);
+  if (configPath === OMP_CONFIG) restoreSection(OMP_AGENTS);
 }
 
 function validateAgyHandler(handler: unknown, label: string, errors: string[]): void {
@@ -570,6 +631,16 @@ export function installed(): Record<string, string> {
   }
 }
 
+export function recordedRoot(installRecPath = INSTALL_REC): string | null {
+  if (!fs.existsSync(installRecPath)) return null;
+  try {
+    const doc = JSON.parse(fs.readFileSync(installRecPath, 'utf8')) as Record<string, unknown>;
+    return typeof doc.root === 'string' && doc.root.trim() ? doc.root.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function record(harnesses: string[], installing: boolean): void {
   const per = installed();
   const now = utcNowIso();
@@ -582,7 +653,11 @@ export function record(harnesses: string[], installing: boolean): void {
   }
   const vals = Object.values(per).sort();
   fs.mkdirSync(path.dirname(INSTALL_REC), { recursive: true });
-  fs.writeFileSync(INSTALL_REC, JSON.stringify({ installed_at: vals[0] ?? null, harnesses: per }), 'utf8');
+  fs.writeFileSync(
+    INSTALL_REC,
+    JSON.stringify({ installed_at: vals[0] ?? null, root: vals.length > 0 ? ROOT : null, harnesses: per }),
+    'utf8',
+  );
 }
 
 export function detectInstalledHarnesses(
@@ -591,7 +666,7 @@ export function detectInstalledHarnesses(
   const found: string[] = [];
   if (commandExists('claude') || claudeDirs().length > 0) found.push('claude');
   if (commandExists('codex') || fs.existsSync(path.dirname(CODEX_CONFIG))) found.push('codex');
-  if (fs.existsSync(OMP_CONFIG)) found.push('omp');
+  if (commandExists('omp') || fs.existsSync(OMP_CONFIG)) found.push('omp');
   if (commandExists('agy') || fs.existsSync(path.join(HOME, '.gemini'))) found.push('antigravity');
   return found;
 }
@@ -613,23 +688,45 @@ export function status(check = false): number {
     if (!ok) drift.push(`launcher ${LAUNCHER_PATH} missing, not executable, or does not point to ${path.join(ROOT, 'core', 'cli.ts')}`);
   }
   if ('claude' in per) {
-    for (const d of claudeDirs()) {
+    const dirs = claudeDirs();
+    if (dirs.length === 0) {
+      const defDir = path.join(HOME, '.claude');
+      console.log(`claude ${defDir}: not enabled (settings.json missing)`);
+      drift.push(`claude plugin not enabled in ${defDir}`);
+    }
+    for (const d of dirs) {
       const on = claudeEnabled(d);
       console.log(`claude ${d}: ${on ? 'enabled' : 'not enabled'}`);
       if (!on) drift.push(`claude plugin not enabled in ${d}`);
     }
+    const kmPath = path.join(HOME, '.claude', 'plugins', 'known_marketplaces.json');
+    try {
+      const km = JSON.parse(fs.readFileSync(kmPath, 'utf8')) as Record<string, { source?: { path?: string } }>;
+      const reg = km[MARKETPLACE]?.source?.path;
+      if (reg && path.resolve(reg) !== path.resolve(ROOT)) {
+        drift.push(`claude marketplace ${MARKETPLACE} points to ${reg} instead of ${ROOT}`);
+      }
+    } catch {
+      // known_marketplaces.json absent or unreadable
+    }
   }
   if ('codex' in per) {
     const on = codexEnabled();
+    const mpOk = codexMarketplaceMatches();
     console.log(`codex: ${on ? 'installed' : 'not installed'} (hooks run once trusted with /hooks)`);
     if (!on) drift.push('codex plugin not installed');
+    else if (!mpOk) drift.push(`codex marketplace ${MARKETPLACE} does not point to ${ROOT}`);
   }
   if ('omp' in per) {
     const cfgExists = fs.existsSync(OMP_CONFIG);
-    const listed = cfgExists && ompListed(fs.readFileSync(OMP_CONFIG, 'utf8'));
+    const cfgText = cfgExists ? fs.readFileSync(OMP_CONFIG, 'utf8') : '';
+    const listed = cfgExists && ompListed(cfgText);
+    const exactListed =
+      cfgExists && (cfgText.includes(OMP_EXT) || (HOME_REL_ROOT !== ROOT && cfgText.includes(HOME_REL_ROOT)));
     const ompSection = hasSection(OMP_AGENTS);
-    console.log(`omp: extension ${listed ? 'listed' : 'NOT listed'}; AGENTS.md section ${ompSection ? 'PRESENT' : 'removed'}`);
+    console.log(`omp: extension ${exactListed ? 'listed' : listed ? 'STALE path' : 'NOT listed'}; AGENTS.md section ${ompSection ? 'PRESENT' : 'removed'}`);
     if (!listed) drift.push('omp extension missing from config.yml');
+    else if (!exactListed) drift.push(`omp extension in config.yml does not point to ${OMP_EXT}`);
     if (ompSection) drift.push('~/.omp/agent/AGENTS.md has the response-shaping section again');
     if (fs.existsSync(path.join(OMP_REPO, '.git'))) {
       const [, g] = runCmd(['git', '-C', OMP_REPO, 'status', '--porcelain', '--', 'agent/AGENTS.md', 'agent/config.yml']);

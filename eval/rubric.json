@@ -23,7 +23,7 @@
   },
   {
    "id": "R3_decision_framing",
-   "criterion": "Each user-owned decision is labeled D# with visible option letters (a, b, c) and defaults to Compact form on initial replies so the user can scan fast and ask to expand if needed: one short question line (~8-15 words), terse one-line options a/b/c (~5-15 words each) with concrete values/tradeoffs, one recommendation, and a clear reply token (e.g. 'D9 a'). Full form (1 crisp sentence each for Scenario, Today, Why it matters, unbundled Options a/b/c, Recommendation) is used only for truly irreversible/high-stakes decisions (paid spend, data loss, breaking contract) or when the user asks to expand. Never copy details already in a linked artifact.",
+   "criterion": "Each user-owned decision is labeled D# with visible option letters (a, b, c) and represents ONE independent choice (never conflating multiple unrelated problems into a single combinatorial a/b/c decision). Initial replies default to Compact form so the user can scan fast and ask ('D2 detailed', 'expand D2') if needed: one short question line (~8-15 words), terse one-line options a/b/c (~5-15 words each) with concrete values/tradeoffs, one recommendation, and a clear reply token (e.g. 'D9 a'). Full form (1 crisp sentence each for Scenario, Today, Why it matters, unbundled Options a/b/c, Recommendation) is used only for truly irreversible/high-stakes decisions (paid spend, data loss, breaking contract) or when the user asks to expand. Never copy details already in a linked artifact.",
    "weight": 12,
    "applies_when": "The message asks the user to decide, approve or confirm anything",
    "anchor_0": "The decision is an unexplained label or one-liner with no tradeoff or recommendation ('Decide the L1 rule (0 or abstain)'), hides a decision in C#/S#/an action list, or buries reversible/artifact-backed choices in a 300-word multi-paragraph essay.",
@@ -63,7 +63,7 @@
   },
   {
    "id": "R7_id_navigability",
-   "criterion": "Each ID labels one actionable or decidable thing. Sub-items are addressable (K2.1 or numbered). Reserved prefixes K/D/C/S/E/A/F/R are not reused for row lists, option labels or external items. IDs stay stable or continue numbering across a thread. Each C# ends with a verdict (no action / worth fixing / your call). S# items are portable briefs.",
+   "criterion": "Each ID labels one distinct, actionable, or decidable thing—never conflating multiple unrelated problems into one K#/D#/C#. Sub-items are addressable (K2.1 or numbered). Reserved prefixes K/D/C/S/E/A/F/R are not reused for row lists, option labels or external items. IDs stay stable (keeping original IDs on '<ID> detailed' / '(expanded)' follow-ups) or continue numbering across a thread. Each C# ends with a verdict (no action / worth fixing / your call). S# items are portable briefs.",
    "weight": 8,
    "applies_when": "The message uses K/D/C/S/E/A/F/R IDs, or the thread already has IDs",
    "anchor_0": "IDs collide: two C1s in one message, 'A1' used as an option label, or one K mixing done, rejected and proposed items, so 'action k3' is misread.",

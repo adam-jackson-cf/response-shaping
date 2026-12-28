@@ -11,9 +11,10 @@ bun install.ts status [--check]
 bun install.ts uninstall [--harness claude,codex,omp,antigravity]
 ```
 
-- Omitting `--harness` during `install` auto-detects installed harnesses on your machine (`claude`, `codex`, `~/.omp/agent/config.yml`, `agy` / `~/.gemini`).
-- `status --check` exits `1` on drift (such as a missing or stale `~/.local/bin/response-shaping` launcher or a disabled harness plugin).
-- `uninstall` removes the selected harness registrations and deletes `~/.local/bin/response-shaping` once no harnesses remain installed.
+- Omitting `--harness` during `install` auto-detects installed harnesses on your machine (`claude`, `codex`, `omp` / `~/.omp/agent/config.yml`, `agy` / `~/.gemini`).
+- `install` is idempotent: re-running it after moving the checkout repoints `~/.local/bin/response-shaping`, the Claude/Codex local marketplaces, and the OMP `extensions:` entry without leaving duplicate paths. For OMP, if `~/.omp/agent/config.yml` does not exist yet, `install` creates it automatically.
+- `status --check` exits `1` on drift (such as a missing or stale launcher, disabled plugin, or a marketplace/OMP entry pointing at an old checkout path).
+- `uninstall` removes the selected harness registrations (including cleaning up an empty `extensions:` header in `~/.omp/agent/config.yml`) and deletes `~/.local/bin/response-shaping` once no harnesses remain installed.
 
 ## Runtime Modes: Default (`llm-recall`) vs. Opt-In (`log-writeup`)
 

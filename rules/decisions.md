@@ -4,7 +4,9 @@ Delivered by the response-shaping plugin with the substantial-completion rules, 
 
 Label every decision `D#` (`D1`, `D2`, …) with visible option letters `a`, `b`, `c` so replies like `D6 b` are the canonical shorthand. "Never use invented labels" refers only to unseen or internal labels (reviewer finding IDs, agent nicknames, inventory codes, or option letters that were not defined in the visible message).
 
-**Zoomed-out first (progressive disclosure):** initial replies **default to Compact form** so the user can scan choices fast and ask (`"expand D2"`) when they want full detail. Never repeat details already in a linked artifact.
+**Zoomed-out first (progressive disclosure):** initial replies **default to Compact form** so the user can scan choices fast and ask (`"D2 detailed"` or `"expand D2"`) when they want full detail. Never repeat details already in a linked artifact.
+
+**One independent choice per `D#` — never conflate:** if a topic contains multiple unrelated problems or independent choices, split them into separate `D#` items instead of bundling them into combinatorial `a`/`b`/`c` option mixes.
 
 ## Compact form (default for initial replies)
 
@@ -16,7 +18,7 @@ Use one tight block (**~25–50 words per decision**) for reversible, 2-way, 3-w
 
 ## Full form (irreversible / high-stakes only, or when asked to expand)
 
-Use Full form **only** when a decision is truly irreversible or carries material cost/risk (paid spend, destructive/data-loss change, breaking public contract) **or when the user asks to expand an earlier `D#`**. Keep each field to **one crisp sentence** (no multi-sentence essays):
+Use Full form **only** when a decision is truly irreversible or carries material cost/risk (paid spend, destructive/data-loss change, breaking public contract) **or when the user asks to expand/detail an earlier `D#`**. When expanding an existing `D#`, keep its original ID (`D4 (expanded): ...`) instead of minting a replacement ID. Keep each field to **one crisp sentence** (no multi-sentence essays):
 
 - Scenario: one real case from the work in plain terms.
 - Today: what happens now, with evidence.

@@ -890,5 +890,129 @@ describe('Response-shaping core, rules, and eval consistency', () => {
     expect(JSON.parse(launchRun.stdout.trim())).toEqual({ decision: 'allow' });
     installer.uninstallLauncher(testLauncher);
     expect(fs.existsSync(testLauncher)).toBe(false);
+
+    // 11. OMP fresh install (creates config.yml), moved-checkout repointing, clean uninstall, and codex marketplace check.
+    const ompCfg = path.join(tmpDir, 'fresh-omp', 'agent', 'config.yml');
+    const checkoutA = path.join(tmpDir, 'rs-checkout-a');
+    const checkoutB = path.join(tmpDir, 'rs-checkout-b');
+    installer.ompInstall(ompCfg, checkoutA, null);
+    expect(fs.readFileSync(ompCfg, 'utf8')).toBe(`extensions:\n  - ${checkoutA}\n`);
+    // Moving checkout from A -> B replaces A without leaving a stale duplicate.
+    installer.ompInstall(ompCfg, checkoutB, checkoutA);
+    const afterMove = fs.readFileSync(ompCfg, 'utf8');
+    expect(afterMove).toContain(`  - ${checkoutB}\n`);
+    expect(afterMove).not.toContain(checkoutA);
+    // Uninstalling removes B and strips the now-empty extensions header.
+    installer.ompUninstall(ompCfg, checkoutB, checkoutA);
+    expect(fs.readFileSync(ompCfg, 'utf8')).toBe('');
+
+    const codexToml = path.join(tmpDir, 'codex-config.toml');
+    fs.writeFileSync(
+      codexToml,
+      `[marketplaces.response-shaping-local]\nsource_type = "local"\nsource = "${checkoutA}"\n\n[plugins."response-shaping@response-shaping-local"]\nenabled = true\n`,
+    );
+    expect(installer.codexEnabled(codexToml)).toBe(true);
+    expect(installer.codexMarketplaceMatches(codexToml, checkoutA)).toBe(true);
+    expect(installer.codexMarketplaceMatches(codexToml, checkoutB)).toBe(false);
+    expect(installer.detectInstalledHarnesses((bin) => bin === 'omp')).toContain('omp');
+  });
+
+  test('detailed ref keyword (<ID> detailed), expanded ID reuse suppression, and breakout phrase', async () => {
+    const knownItems = {
+      K1: 'The duplication proposer drops uncovered definitions silently.',
+      D4: 'Remove the 24-pair cap? — a uncapped parallel vs b keep cap.',
+      D5: 'Keep single-language single-function boundaries?',
+    };
+    expect(engine.extractDetailedItemRefs('k1 detailed', knownItems)).toEqual(['K1']);
+    expect(engine.extractDetailedItemRefs('detailed K1', knownItems)).toEqual(['K1']);
+    expect(engine.extractDetailedItemRefs('d4 a, k1 detailed', knownItems)).toEqual(['K1']);
+    expect(engine.extractDetailedItemRefs('K1, D5 detailed', knownItems)).toEqual(['K1', 'D5']);
+    expect(engine.extractDetailedItemRefs('please explain d5 in a more detailed way', knownItems)).toEqual(['D5']);
+    expect(engine.extractDetailedItemRefs('d4 a, d5 b', knownItems)).toEqual([]);
+    expect(engine.extractDetailedItemRefs('k99 detailed', knownItems)).toEqual([]);
+
+    const sid = 'detailed-focus-test';
+    const tp = path.join(tmpDir, 'detailed-focus.jsonl');
+    fs.writeFileSync(tp, '');
+    await engine.sessionStart({ session_id: sid, source: 'startup', transcript_path: tp }, 'omp');
+    const turn1Reply =
+      '### Activity Summary\n- ✅ Audited duplication limits\n\n' +
+      '### Key points\n- K1: The duplication proposer drops uncovered definitions silently.\n\n' +
+      '### Decisions\n- D4: Remove the 24-pair cap? — a uncapped vs b keep cap.';
+    fs.appendFileSync(
+      tp,
+      JSON.stringify({
+        type: 'message',
+        message: { role: 'assistant', content: [{ type: 'text', text: turn1Reply }] },
+      }) + '\n',
+    );
+    await engine.stop({ session_id: sid, transcript_path: tp, last_assistant_message: turn1Reply }, 'omp');
+
+    // Simulate turn right at BREVITY_REFRESH_INTERVAL so periodic refresh would normally fire.
+    const stBefore = engine.load(sid);
+    stBefore.turn = engine.BREVITY_REFRESH_INTERVAL - 1;
+    engine.save(sid, stBefore);
+
+    const pRes = engine.prompt({ session_id: sid, prompt: 'd4 a, k1 detailed', transcript_path: tp }, 'omp');
+    expect(pRes.context).toContain('Detailed deep-dive requested for K1');
+    expect(pRes.context).toContain('Focus exclusively on K1');
+    expect(pRes.context).toContain('- D4:');
+    expect(pRes.context).not.toContain('Reply-shaping reminder:');
+
+    // Read-only research tools during `k1 detailed` must NOT dump compressed completion rules mid-turn.
+    for (let i = 0; i < engine.SUBSTANTIAL_TOOLS + 1; i++) {
+      const td = engine.toolDone({ session_id: sid, tool_name: 'Read', transcript_path: tp }, 'omp');
+      expect(td.context).toBeUndefined();
+    }
+
+    // Long prose explanation without Activity Summary and keeping `K1 (detailed):` / `D4 (expanded):` must NOT flag issues.
+    const deepReply =
+      '### K1 (detailed): Uncovered definitions dropped by the 24-pair cap\n\n' +
+      'When a large feature commit touches more than 24 candidate pairs, the proposer truncates the list and returns the remaining functions under `uncovered`. ' +
+      'Because the merge rail discards that list without surfacing a warning, reviewers assume full coverage even when 90% of changed functions were skipped.\n\n' +
+      'D4 (expanded): Removing the cap via bounded 16-way parallel calls eliminates truncation while keeping wall time under 15 seconds. '.repeat(6);
+    const stopRes = await engine.stop(
+      { session_id: sid, transcript_path: tp, last_assistant_message: deepReply },
+      'omp',
+    );
+    expect(stopRes.user_message).toBeUndefined();
+    expect(engine.load(sid).note).toBeUndefined();
+
+    // Explicit breakout request suppresses brevity & Activity Summary stop checks for that turn only.
+    const breakoutPrompt = engine.prompt(
+      { session_id: sid, prompt: 'please stop using the response shaping for this reply and break those out individually', transcript_path: tp },
+      'omp',
+    );
+    expect(breakoutPrompt.context).toContain('break out of response-shaping layout');
+    expect(breakoutPrompt.context).not.toContain('Section IDs already used');
+    const breakoutStop = await engine.stop(
+      { session_id: sid, transcript_path: tp, last_assistant_message: 'Plain explanation without headings. '.repeat(40) },
+      'omp',
+    );
+    expect(breakoutStop.user_message).toBeUndefined();
+    expect(engine.load(sid).breakout_shaping).toBeUndefined();
+
+    // Antigravity PreInvocation parity for `<ID> detailed`.
+    const agySid = 'detailed-focus-agy';
+    const agyTp = path.join(tmpDir, 'detailed-focus-agy.jsonl');
+    fs.writeFileSync(
+      agyTp,
+      JSON.stringify({ step_index: 0, type: 'USER_INPUT', content: 'Audit limits' }) + '\n' +
+        JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', response: turn1Reply }) + '\n',
+    );
+    await engine.sessionStart({ session_id: agySid, source: 'startup', transcript_path: agyTp }, 'antigravity');
+    await engine.postInvocation({ session_id: agySid, transcript_path: agyTp, last_assistant_message: turn1Reply }, 'antigravity');
+    fs.appendFileSync(
+      agyTp,
+      JSON.stringify({ step_index: 2, type: 'USER_INPUT', content: 'k1 detailed' }) + '\n',
+    );
+    const agyPre = await cli.handle('antigravity', 'PreInvocation', {
+      conversationId: agySid,
+      lastUserInput: 'k1 detailed',
+      transcriptPath: agyTp,
+    });
+    const agyMsg = ((agyPre.injectSteps as Array<{ systemMessage: { systemMessage: string } }>)[0]!).systemMessage.systemMessage;
+    expect(agyMsg).toContain('Detailed deep-dive requested for K1');
+    expect(agyMsg).toContain('Focus exclusively on K1');
   });
 });

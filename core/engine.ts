@@ -37,7 +37,8 @@ export const STOP_BUDGET_S: Record<string, number> = {
 export const STOP_DEDUP_MAX = 20;
 export const BREVITY_REFRESH_INTERVAL = 5;
 export const BREVITY_REMINDER =
-  'Reply-shaping reminder: treat initial replies as a zoomed-out index (~60–160 words, plain-English) — the user will ask to expand any ID if needed. ' +
+  'Reply-shaping reminder: treat initial replies as a zoomed-out index (~60–160 words, plain-English) — the user will ask (`k1 detailed`, `expand D2`) if they want depth. ' +
+  'One distinct issue or choice per ID — never conflate unrelated problems or bundle independent choices into one K#/D#/C#; split distinct sub-issues into separate IDs instead. ' +
   'Start substantial completions directly with Activity Summary (never put a preamble paragraph above it; put choices exclusively in Decisions and non-decision user actions in Key points). ' +
   'Format Activity Summary as a concise todo-list playback (- ✅ planned/unplanned items done, - ⬜ planned items not done; todo-title style, 3–8 words per bullet, max ~10 — no sub-clauses, check lists, flags, or explanations). ' +
   'Keep every other section terse too: Key points 1 short sentence each (max 1–3, no nested lists or copying linked artifacts; on bug-fix/maintenance/background turns include 1 plain-English K# line stating what was broken and why it matters — no bare defect/QA counts); Decisions Compact form by default (~25–50w each); C#/E#/F# 1 terse line each. ' +
@@ -61,6 +62,11 @@ export const LETTERS = 'KDCSEAFR';
 export const ITEM_DEF = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:#+[ \t]+)?\**([KDCSEAFR])(\d+)(?!\.\d)\b\**[.:)]?\**[ \t]+(?:[—–-][ \t]+)?(\S.*)/m;
 export const ITEM_HEADING_ONLY = /^[ \t]*#+[ \t]+\**([KDCSEAFR])(\d+)(?!\.\d)\b\**[.:)]?\**[ \t]*(?:#+[ \t]*)?$/;
 export const ITEM_REF = /(?<![\w/.-])([KDCSEAFR])(\d+)(?:\.\d+)?(?![\w/-])/gi;
+export const EXPANDED_ITEM_BODY_RE = /^(?:\((?:expanded|detailed?|deep[- ]?dive|continued|updated|revisited)\)|(?:expanded|detailed?)\s*[:—–-])/i;
+export const BREAKOUT_SHAPING_RE = /\b(?:stop using|break out of|skip|drop|without|pause|turn off)\s+(?:the\s+)?response[- ]shaping\b/i;
+const DETAIL_KW_RE = /\b(?:detailed|in\s+detail)\b/i;
+const POST_ID_DETAIL_RE = /(?<![\w/.-])((?:[KDCSEAFR]\d+(?:\.\d+)?(?:\s*(?:,|&|\band\b)\s*)?)+)\s*(?:[:—–-]\s*)?(?:in\s+detail|detailed|detail(?:ed)?\s+(?:explanation|breakdown|view|note|summary))\b/gi;
+const PRE_ID_DETAIL_RE = /\b(?:in\s+detail|detailed(?:\s+(?:explanation|breakdown|view|note|summary))?|detail(?:s)?)\s*(?:[:—–-]|on|of|for|about)?\s*((?:[KDCSEAFR]\d+(?:\.\d+)?(?:\s*(?:,|&|\band\b)\s*)?)+)/gi;
 export const OPEN_ITEM = /^\s*[-*+]\s*\**([KDCSEAFR]\d+[^\n]{0,140})/gm;
 export const STILL_OPEN_HDR = /^[ \t]*(?:(#+)[ \t]+)?\**Still open\**:?\**[ \t]*(?:#+[ \t]*)?$/i;
 export const ACTIVITY_SUMMARY_HDR = /^[ \t]*(?:#{1,6}[ \t]+\**Activity Summary\**\b[^\n]*|\*\*Activity Summary\*\*:?[ \t]*|Activity Summary:?[ \t]*)$/im;
@@ -131,6 +137,8 @@ export interface SessionState {
   synthetic_turn?: boolean;
   turn_has_human_prompt?: boolean;
   prompt?: string;
+  detailed_refs?: string[];
+  breakout_shaping?: boolean;
   note?: string;
   pending_context?: string;
   blocker_items?: Record<string, { id: string; text: string; blockers: string[]; tools: string[]; signatures: string[] }>;
@@ -940,26 +948,124 @@ export function extractItemDefs(text: string): Array<[string, number, string]> {
   return out;
 }
 
-function scanItemDefs(text: string, st: SessionState, recordReused = true): [string[], string[]] {
+function scanItemDefs(
+  text: string,
+  st: SessionState,
+  recordReused = true,
+  allowedExistingRefs?: Set<string>,
+): [string[], string[]] {
   const reused: string[] = [];
   const defined: string[] = [];
   st.ids_max = st.ids_max ?? {};
   st.items = st.items ?? {};
   for (const [L, n, bodyText] of extractItemDefs(text)) {
     const key = `${L}${n}`;
+    const isExisting = Object.hasOwn(st.items, key) && n <= (st.ids_max[L] ?? 0);
+    const isExpansion = isExisting && (EXPANDED_ITEM_BODY_RE.test(bodyText) || Boolean(allowedExistingRefs?.has(key)));
     if (
       recordReused
-      && Object.hasOwn(st.items, key)
-      && n <= (st.ids_max[L] ?? 0)
+      && isExisting
+      && !isExpansion
       && st.items[key]!.slice(0, 40) !== bodyText.slice(0, 40)
     ) {
       reused.push(key);
     }
-    st.items[key] = bodyText;
+    if (!isExpansion) {
+      st.items[key] = bodyText;
+    }
     st.ids_max[L] = Math.max(st.ids_max[L] ?? 0, n);
     if (!defined.includes(key)) defined.push(key);
   }
   return [defined, reused];
+}
+
+export function extractDetailedItemRefs(promptText: string, items: Record<string, string>): string[] {
+  if (!promptText || !items || Object.keys(items).length === 0) return [];
+  const found: string[] = [];
+  const addFromChunk = (chunk: string): void => {
+    for (const m of chunk.matchAll(new RegExp(ITEM_REF.source, 'gi'))) {
+      const key = `${m[1]!.toUpperCase()}${m[2]}`;
+      if (key in items && !found.includes(key)) found.push(key);
+    }
+  };
+  for (const m of promptText.matchAll(new RegExp(POST_ID_DETAIL_RE.source, 'gi'))) {
+    if (m[1]) addFromChunk(m[1]);
+  }
+  for (const m of promptText.matchAll(new RegExp(PRE_ID_DETAIL_RE.source, 'gi'))) {
+    if (m[1]) addFromChunk(m[1]);
+  }
+  if (found.length === 0 && DETAIL_KW_RE.test(promptText)) {
+    const allKnown: string[] = [];
+    for (const m of promptText.matchAll(new RegExp(ITEM_REF.source, 'gi'))) {
+      const key = `${m[1]!.toUpperCase()}${m[2]}`;
+      if (key in items && !allKnown.includes(key)) allKnown.push(key);
+    }
+    if (allKnown.length === 1) found.push(allKnown[0]!);
+  }
+  return found;
+}
+
+export function buildDetailedFocusDirective(detailedRefs: string[], items: Record<string, string>): string {
+  const listed = detailedRefs.slice(0, 6).map((k) => `- ${k}: ${items[k]}`).join('\n');
+  if (detailedRefs.length === 1) {
+    const id = detailedRefs[0]!;
+    return (
+      `Detailed deep-dive requested for ${id}:\n${listed}\n` +
+      `Focus exclusively on ${id} and write a thorough, plain-English explanation of that single issue ` +
+      `(context, root cause or evidence, concrete examples, tradeoffs/implications, and next step if applicable). ` +
+      `Override the default 60–160 word / single-sentence limits for this reply, skip the Activity Summary / index layout unless you also completed separate substantial tool work, ` +
+      `keep the existing ${id} ID (do not mint a replacement ID for the same item), and do not conflate unrelated items into this explanation.`
+    );
+  }
+  return (
+    `Detailed deep-dive requested for ${detailedRefs.slice(0, 6).join(', ')}:\n${listed}\n` +
+    `Explain each requested item individually in its own clearly separated heading/subsection so they are never conflated ` +
+    `(context, root cause or evidence, concrete examples, tradeoffs/implications, and next step if applicable). ` +
+    `Override the default 60–160 word / single-sentence limits for this reply, skip the Activity Summary / index layout unless you also completed separate substantial tool work, ` +
+    `and keep their existing IDs (do not mint replacement IDs for the same items).`
+  );
+}
+
+function applyPromptFocusAndRefs(
+  promptText: string,
+  st: SessionState,
+  parts: string[],
+  fired: string[],
+): { detailedRefs: string[]; breakout: boolean } {
+  const items = st.items ?? {};
+  const breakout = BREAKOUT_SHAPING_RE.test(promptText);
+  const detailedRefs = extractDetailedItemRefs(promptText, items);
+  if (breakout) {
+    st.breakout_shaping = true;
+    parts.push(
+      'The user asked to break out of response-shaping layout for this reply. ' +
+        'Respond directly in clear, plain prose—skip Activity Summary / compressed index formatting and break distinct issues into separate, clearly titled explanations.',
+    );
+    fired.push('breakout-shaping');
+  } else {
+    delete st.breakout_shaping;
+  }
+  if (detailedRefs.length > 0) {
+    st.detailed_refs = detailedRefs;
+    parts.push(buildDetailedFocusDirective(detailedRefs, items));
+    fired.push('detailed-ref');
+  } else {
+    delete st.detailed_refs;
+  }
+  const refs: string[] = [];
+  for (const m of promptText.matchAll(new RegExp(ITEM_REF.source, 'gi'))) {
+    const key = `${m[1]!.toUpperCase()}${m[2]}`;
+    if (key in items && !detailedRefs.includes(key) && !refs.includes(key)) refs.push(key);
+  }
+  if (refs.length > 0) {
+    parts.push(
+      "The user's message names these items from your earlier replies (latest text):\n" +
+        refs.slice(0, 12).map((k) => `- ${k}: ${items[k]}`).join('\n') +
+        '\nIf a reference could mean another item, confirm your reading before costly or irreversible work.',
+    );
+    fired.push('referenced-items');
+  }
+  return { detailedRefs, breakout };
 }
 
 function escapeRe(s: string): string {
@@ -1238,7 +1344,9 @@ export function prompt(h: HookPayload, harness: string): HookResult {
     const deferredCompact = Boolean(st.deferred_compact_rules);
     delete st.deferred_compact_rules;
 
-    const periodicRefresh = st.turn > 1 && st.turn % BREVITY_REFRESH_INTERVAL === 0 && !fresh;
+    const { detailedRefs, breakout } = applyPromptFocusAndRefs(promptText, st, parts, fired);
+    const suppressBrevity = detailedRefs.length > 0 || breakout;
+    const periodicRefresh = !suppressBrevity && st.turn > 1 && st.turn % BREVITY_REFRESH_INTERVAL === 0 && !fresh;
     if (arm === ARM_WRITEUP) {
       if ((harness === 'claude' && st.turn > 1 && !fresh) || deferredTurn || periodicRefresh) {
         parts.push(ARM_B_HINT);
@@ -1246,7 +1354,7 @@ export function prompt(h: HookPayload, harness: string): HookResult {
       }
       delete st.note;
     } else {
-      if ((harness === 'claude' && st.turn > 1 && !fresh) || deferredTurn) {
+      if (!breakout && ((harness === 'claude' && st.turn > 1 && !fresh) || deferredTurn)) {
         parts.push(rule('turn'));
         fired.push('turn-rules-refresh');
       } else if (periodicRefresh) {
@@ -1268,22 +1376,8 @@ export function prompt(h: HookPayload, harness: string): HookResult {
       }
     }
 
-    const refs: string[] = [];
-    const items = st.items ?? {};
-    for (const m of promptText.matchAll(new RegExp(ITEM_REF.source, 'gi'))) {
-      const key = `${m[1]!.toUpperCase()}${m[2]}`;
-      if (key in items && !refs.includes(key)) refs.push(key);
-    }
-    if (refs.length > 0) {
-      parts.push(
-        "The user's message names these items from your earlier replies (latest text):\n" +
-          refs.slice(0, 12).map((k) => `- ${k}: ${items[k]}`).join('\n') +
-          '\nIf a reference could mean another item, confirm your reading before costly or irreversible work.',
-      );
-      fired.push('referenced-items');
-    }
     const idsMax = st.ids_max ?? {};
-    if (arm !== ARM_WRITEUP && idsVerified && Object.keys(idsMax).length > 0) {
+    if (arm !== ARM_WRITEUP && !breakout && idsVerified && Object.keys(idsMax).length > 0) {
       const nxt = [...LETTERS].filter((L) => L in idsMax).map((L) => `${L}${idsMax[L]! + 1}`).join(', ');
       parts.push(`Section IDs already used in this thread; continue from: ${nxt}.`);
       fired.push('next-ids');
@@ -1357,11 +1451,16 @@ export function toolDone(h: HookPayload, harness: string): HookResult {
     arm = ensureArm(st, sid, harness);
     st.tools = (st.tools ?? 0) + 1;
     updateRollingTurn(st, h);
-    if (arm === ARM_WRITEUP || isBlockedActive(st) || st.synthetic_turn) {
+    if (arm === ARM_WRITEUP || isBlockedActive(st) || st.synthetic_turn || st.breakout_shaping) {
       save(sid, st);
       return;
     }
-    const substantial = st.tools >= SUBSTANTIAL_TOOLS || (h.tool_name != null && WRITE_TOOLS.has(h.tool_name));
+    const isWrite = h.tool_name != null && WRITE_TOOLS.has(h.tool_name);
+    if (st.detailed_refs && st.detailed_refs.length > 0 && !isWrite) {
+      save(sid, st);
+      return;
+    }
+    const substantial = st.tools >= SUBSTANTIAL_TOOLS || isWrite;
     if (substantial && !st.injected) {
       st.injected = true;
       const alreadyDelivered = Boolean(st.completion_rules_delivered) || st.last_full != null;
@@ -1476,10 +1575,11 @@ function reconcileStopIdsAndReplies(
     turnReplies.push(reply);
   }
 
+  const allowedExistingRefs = new Set<string>(st.detailed_refs ?? []);
   const definedIds: string[] = [];
   const reused: string[] = [];
   for (const txt of turnReplies) {
-    const [d, r] = scanItemDefs(txt, st, recordReused);
+    const [d, r] = scanItemDefs(txt, st, recordReused, allowedExistingRefs);
     for (const k of d) if (!definedIds.includes(k)) definedIds.push(k);
     for (const k of r) if (!reused.includes(k)) reused.push(k);
   }
@@ -1590,6 +1690,7 @@ function stopArmRecall(h: HookPayload, harness: string, sid: string | null | und
     logTurn = Math.trunc(Number(st.turn ?? 0));
     logRSha = writeup.replySha(reply);
 
+    const detailedFocusTurn = Boolean((st.detailed_refs && st.detailed_refs.length > 0) || st.breakout_shaping);
     const rec = reconcileStopIdsAndReplies(harness, tp, st, priorEvents, turnStart, recovered, textEvents, reply, true);
     logSpanStart = rec.spanStart;
     logSafeEnd = rec.safeEnd;
@@ -1603,6 +1704,8 @@ function stopArmRecall(h: HookPayload, harness: string, sid: string | null | und
     advanceStopBoundary(st, tp, rec.safeEnd, rec.offsetId);
     st.tools = 0;
     delete st.rolling_turn;
+    delete st.detailed_refs;
+    delete st.breakout_shaping;
     st.injected = false;
     st.synthetic_turn = false;
     st.turn_has_human_prompt = false;
@@ -1657,6 +1760,7 @@ function stopArmRecall(h: HookPayload, harness: string, sid: string | null | und
     const proseReply = stripFencedCode(reply);
     const excludedReply =
       EXCLUDED_SKILLS.test(st.prompt || '')
+      || detailedFocusTurn
       || NO_CHANGE_REPLY.test(reply)
       || isInterimOrBlockedReply(reply)
       || isGitOnlyTurn(events);
@@ -2232,7 +2336,9 @@ export function preInvocation(h: HookPayload, harness: string): HookResult {
       const deferredCompact = Boolean(st.deferred_compact_rules);
       delete st.deferred_compact_rules;
 
-      const periodicRefresh = st.turn > 1 && st.turn % BREVITY_REFRESH_INTERVAL === 0 && !fresh;
+      const { detailedRefs, breakout } = applyPromptFocusAndRefs(userInput, st, parts, fired);
+      const suppressBrevity = detailedRefs.length > 0 || breakout;
+      const periodicRefresh = !suppressBrevity && st.turn > 1 && st.turn % BREVITY_REFRESH_INTERVAL === 0 && !fresh;
       if (arm === ARM_WRITEUP) {
         if (((st.turn === 1 || compacted) && !fresh) || deferredTurn || periodicRefresh) {
           parts.push(ARM_B_HINT);
@@ -2240,7 +2346,7 @@ export function preInvocation(h: HookPayload, harness: string): HookResult {
         }
         delete st.note;
       } else {
-        if (((st.turn === 1 || compacted) && !fresh) || deferredTurn) {
+        if (!breakout && (((st.turn === 1 || compacted) && !fresh) || deferredTurn)) {
           parts.push(rule('turn'));
           fired.push('turn-rules-refresh');
         } else if (periodicRefresh) {
@@ -2261,22 +2367,8 @@ export function preInvocation(h: HookPayload, harness: string): HookResult {
           fired.push('failure-note');
         }
       }
-      const refs: string[] = [];
-      const items = st.items ?? {};
-      for (const m of userInput.matchAll(new RegExp(ITEM_REF.source, 'gi'))) {
-        const key = `${m[1]!.toUpperCase()}${m[2]}`;
-        if (key in items && !refs.includes(key)) refs.push(key);
-      }
-      if (refs.length > 0) {
-        parts.push(
-          "The user's message names these items from your earlier replies (latest text):\n" +
-            refs.slice(0, 12).map((k) => `- ${k}: ${items[k]}`).join('\n') +
-            '\nIf a reference could mean another item, confirm your reading before costly or irreversible work.',
-        );
-        fired.push('referenced-items');
-      }
       const idsMax = st.ids_max ?? {};
-      if (arm !== ARM_WRITEUP && idsVerified && Object.keys(idsMax).length > 0) {
+      if (arm !== ARM_WRITEUP && !breakout && idsVerified && Object.keys(idsMax).length > 0) {
         const nxt = [...LETTERS].filter((L) => L in idsMax).map((L) => `${L}${idsMax[L]! + 1}`).join(', ');
         parts.push(`Section IDs already used in this thread; continue from: ${nxt}.`);
         fired.push('next-ids');
