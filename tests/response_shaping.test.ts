@@ -91,6 +91,7 @@ describe('Response-shaping core, rules, and eval consistency', () => {
     engine.runtime.suppressed = false;
     process.env.RESPONSE_SHAPING_ARM = 'llm-recall';
     delete process.env.RESPONSE_SHAPING_SUPPRESS;
+    delete process.env.LAND_GATE_WORKER;
   });
 
   afterEach(() => {
@@ -115,7 +116,7 @@ describe('Response-shaping core, rules, and eval consistency', () => {
   const runCliSubprocessSync = (harness: string, native: string, payload: Record<string, unknown>, extraEnv?: Record<string, string>) => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
-      if (v !== undefined && k !== 'RESPONSE_SHAPING_FORCE' && k !== 'RESPONSE_SHAPING_SUPPRESS') env[k] = v;
+      if (v !== undefined && k !== 'RESPONSE_SHAPING_FORCE' && k !== 'RESPONSE_SHAPING_SUPPRESS' && k !== 'LAND_GATE_WORKER') env[k] = v;
     }
     env.RESPONSE_SHAPING_STATE_DIR = stateDir;
     env.RESPONSE_SHAPING_ARM = 'llm-recall';
@@ -136,7 +137,7 @@ describe('Response-shaping core, rules, and eval consistency', () => {
     return new Promise((resolve, reject) => {
       const env: Record<string, string> = {};
       for (const [k, v] of Object.entries(process.env)) {
-        if (v !== undefined && k !== 'RESPONSE_SHAPING_FORCE' && k !== 'RESPONSE_SHAPING_SUPPRESS') env[k] = v;
+        if (v !== undefined && k !== 'RESPONSE_SHAPING_FORCE' && k !== 'RESPONSE_SHAPING_SUPPRESS' && k !== 'LAND_GATE_WORKER') env[k] = v;
       }
       env.RESPONSE_SHAPING_STATE_DIR = stateDir;
       env.RESPONSE_SHAPING_ARM = 'llm-recall';
@@ -1014,5 +1015,127 @@ describe('Response-shaping core, rules, and eval consistency', () => {
     const agyMsg = ((agyPre.injectSteps as Array<{ systemMessage: { systemMessage: string } }>)[0]!).systemMessage.systemMessage;
     expect(agyMsg).toContain('Detailed deep-dive requested for K1');
     expect(agyMsg).toContain('Focus exclusively on K1');
+  });
+
+  test('LAND_GATE_WORKER suppresses all hooks across Claude, Codex, Antigravity, and OMP (even with RESPONSE_SHAPING_FORCE=1)', async () => {
+    for (const truthy of ['1', 'true', 'TRUE', ' true ', 'yes']) {
+      expect(cli.isTruthyEnvFlag(truthy)).toBe(true);
+      expect(cli.isEnvSuppressed({ LAND_GATE_WORKER: truthy })).toBe(true);
+      expect(cli.isEnvSuppressed({ RESPONSE_SHAPING_SUPPRESS: truthy })).toBe(true);
+    }
+    for (const falsy of [undefined, '', '0', 'false', 'FALSE', 'no', 'off']) {
+      expect(cli.isTruthyEnvFlag(falsy)).toBe(false);
+      expect(cli.isEnvSuppressed({ LAND_GATE_WORKER: falsy })).toBe(false);
+      expect(cli.isEnvSuppressed({ RESPONSE_SHAPING_SUPPRESS: falsy })).toBe(false);
+    }
+
+    // Precedence: LAND_GATE_WORKER=1 overrides RESPONSE_SHAPING_FORCE=1 and CLAUDE_CODE_ENTRYPOINT=cli.
+    process.env.CLAUDE_CODE_ENTRYPOINT = 'cli';
+    process.env.RESPONSE_SHAPING_FORCE = '1';
+    process.env.LAND_GATE_WORKER = '1';
+
+    for (const harness of ['claude', 'codex'] as const) {
+      const sid = `lgw-${harness}`;
+      expect(cli.kindOf(harness, { session_id: sid })).toBe('headless');
+      expect(await cli.handle(harness, 'SessionStart', { session_id: sid, source: 'startup' })).toEqual({});
+      expect(await cli.handle(harness, 'UserPromptSubmit', { session_id: sid, prompt: 'Fix failing CI and return JSON' })).toEqual({});
+      expect(await cli.handle(harness, 'PreToolUse', {
+        session_id: sid,
+        tool_name: 'Bash',
+        tool_input: { command: 'git commit --no-verify -m "x"' },
+      })).toEqual({});
+      expect(await cli.handle(harness, 'PreToolUse', {
+        session_id: sid,
+        tool_name: 'AskUserQuestion',
+        tool_input: { questions: [{ header: 'Pick', options: [{ label: 'a' }, { label: 'b' }] }] },
+      })).toEqual({});
+      expect(await cli.handle(harness, 'PostToolUse', { session_id: sid, tool_name: 'Write' })).toEqual({});
+      expect(await cli.handle(harness, 'Stop', { session_id: sid, last_assistant_message: '{"status":"ok"}' })).toEqual({});
+      expect(await cli.handle(harness, 'PreCompact', { session_id: sid })).toEqual({});
+      expect(fs.existsSync(path.join(stateDir, `${sid}.json`))).toBe(false);
+      expect(fs.existsSync(path.join(stateDir, `${sid}.anchor`))).toBe(false);
+    }
+
+    // End-to-end subprocess verification across Claude, Codex, and OMP CLI dispatch.
+    for (const harness of ['claude', 'codex'] as const) {
+      const sid = `lgw-subproc-${harness}`;
+      const extra = { LAND_GATE_WORKER: '1', RESPONSE_SHAPING_FORCE: '1' };
+      expect(runCliSubprocessSync(harness, 'SessionStart', { session_id: sid, source: 'startup' }, extra)).toEqual({});
+      expect(runCliSubprocessSync(harness, 'UserPromptSubmit', { session_id: sid, prompt: 'Return strict JSON' }, extra)).toEqual({});
+      expect(runCliSubprocessSync(harness, 'PreToolUse', {
+        session_id: sid,
+        tool_name: 'Bash',
+        tool_input: { command: 'git commit --no-verify -m "x"' },
+      }, extra)).toEqual({});
+      expect(runCliSubprocessSync(harness, 'PostToolUse', { session_id: sid, tool_name: 'Write' }, extra)).toEqual({});
+      expect(runCliSubprocessSync(harness, 'Stop', { session_id: sid, last_assistant_message: '{"ok":true}' }, extra)).toEqual({});
+      expect(fs.existsSync(path.join(stateDir, `${sid}.json`))).toBe(false);
+    }
+    expect(runCliSubprocessSync('omp', 'session_start', { session_id: 'lgw-omp-cli', interactive: true }, { LAND_GATE_WORKER: 'true', RESPONSE_SHAPING_FORCE: '1' })).toEqual({});
+    expect(runCliSubprocessSync('omp', 'pre_tool', {
+      session_id: 'lgw-omp-cli',
+      tool_name: 'Bash',
+      tool_input: { command: 'git commit --no-verify -m "x"' },
+      interactive: true,
+    }, { LAND_GATE_WORKER: 'true', RESPONSE_SHAPING_FORCE: '1' })).toEqual({});
+
+    const suppressedEvents = readEvents().filter((e) => String(e.session || '').startsWith('lgw-'));
+    expect(suppressedEvents.length).toBeGreaterThan(0);
+    expect(suppressedEvents.every((e) => e.suppressed === true && e.kind === 'headless' && (e.fired as unknown[]).length === 0)).toBe(true);
+
+    // Live OMP extension suppresses every handler with zero child processes or injections when LAND_GATE_WORKER=1.
+    const ompExtPath = path.join(ROOT_DIR, 'adapters', 'omp', 'response-shaping.ts');
+    const probe = `
+import ext from ${JSON.stringify(ompExtPath)};
+const handlers = new Map();
+const sent = [];
+const notified = [];
+const pi = {
+  on: (name, fn) => handlers.set(name, fn),
+  sendMessage: (msg, opts) => sent.push({ msg, opts }),
+};
+ext(pi);
+const ctx = {
+  cwd: ${JSON.stringify(tmpDir)},
+  hasUI: true,
+  ui: { notify: (m, level) => notified.push({ m, level }) },
+  sessionManager: { getSessionId: () => "lgw-omp-ext", getSessionFile: () => ${JSON.stringify(path.join(tmpDir, 'omp.jsonl'))} },
+};
+const rStart = await handlers.get("before_agent_start")({ reason: "prompt", prompt: "Return strict JSON", systemPrompt: [] }, ctx);
+const rTool = await handlers.get("tool_result")({ toolName: "edit" }, ctx);
+const rCall = await handlers.get("tool_call")({ toolName: "bash", input: { command: "git commit --no-verify -m x" } }, ctx);
+const rStop = await handlers.get("session_stop")({ session_id: "lgw-omp-ext", last_assistant_message: { content: "{\\"ok\\":true}" } }, ctx);
+const rCompacting = await handlers.get("session.compacting")({}, ctx);
+const rCompact = await handlers.get("session_compact")({}, ctx);
+console.log(JSON.stringify({
+  allUndefined: [rStart, rTool, rCall, rStop, rCompacting, rCompact].every((v) => v === undefined),
+  sent: sent.length,
+  notified: notified.length,
+}));
+`;
+    const ompProc = spawnSync('bun', ['-e', probe], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        RESPONSE_SHAPING_CLI_PATH: CLI_PATH,
+        RESPONSE_SHAPING_STATE_DIR: stateDir,
+        RESPONSE_SHAPING_ARM: 'llm-recall',
+        RESPONSE_SHAPING_FORCE: '1',
+        LAND_GATE_WORKER: '1',
+      },
+      timeout: 15000,
+    });
+    expect(ompProc.status).toBe(0);
+    const ompOut = JSON.parse(ompProc.stdout.trim().split('\n').pop()!);
+    expect(ompOut).toEqual({ allUndefined: true, sent: 0, notified: 0 });
+    expect(fs.existsSync(path.join(stateDir, 'lgw-omp-ext.json'))).toBe(false);
+
+    // Negative control: LAND_GATE_WORKER=false / 0 does not suppress interactive sessions.
+    delete process.env.RESPONSE_SHAPING_FORCE;
+    for (const falsy of ['0', 'false']) {
+      process.env.LAND_GATE_WORKER = falsy;
+      const startOut = await cli.handle('claude', 'SessionStart', { session_id: `lgw-off-${falsy}`, source: 'startup' });
+      expect((startOut.hookSpecificOutput as any)?.additionalContext).toContain('# Reply shaping: every user-facing message');
+    }
   });
 });

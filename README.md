@@ -94,7 +94,7 @@ Long coding-agent turns often end in dense walls of implementation detail, burie
 - **Opt-in companion cards and A/B mode (`log-writeup`, Arm B):** setting `RESPONSE_SHAPING_ARM=log-writeup` or `RESPONSE_SHAPING_AB_HARNESSES=claude,omp,antigravity` enables companion structured summary cards synthesized from the turn ledger. If `TYPESAFE_API_KEY` is unset, Arm B falls back locally to a deterministic substantial-turn trigger and renders cards via your configured same-harness CLI or zero-LLM deterministic renderer.
 - **Zoomed-out, progressive-disclosure replies:** substantial replies open directly with a terse todo-list `Activity Summary` (`- ✅` / `- ⬜`, 3–8 words per bullet) and single-line `K#` / `D#` / `C#` / `E#` / `F#` items (one distinct issue or choice per ID), so you scan in 10–15 seconds and ask `"k1 detailed"` or `"D2 detailed"` whenever you want a focused deep dive on a single note.
 - **Stable thread IDs (`K#`, `D#`, `C#`, `E#`, `S#`, `A#`, `F#`, `R#`):** tracked across turns and compactions so follow-ups like `D2 a` map unambiguously to a single item.
-- **Interactive-only scoping:** headless/print sessions (`claude -p`, `codex exec`, `omp -p`, `agy -p`), subagents, and git-only turns are skipped automatically unless `RESPONSE_SHAPING_FORCE=1` is set.
+- **Interactive-only scoping:** headless/print sessions (`claude -p`, `codex exec`, `omp -p`, `agy -p`), subagents, and git-only turns are skipped automatically unless `RESPONSE_SHAPING_FORCE=1` is set; setting `RESPONSE_SHAPING_SUPPRESS=1` or `LAND_GATE_WORKER=1` unconditionally disables all hooks across every harness.
 
 ## Go Deeper
 

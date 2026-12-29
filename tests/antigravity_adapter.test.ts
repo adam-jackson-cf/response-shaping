@@ -103,6 +103,8 @@ describe('Antigravity adapter', () => {
     engine.runtime.stateDir = stateDir;
     engine.runtime.kind = 'interactive';
     engine.runtime.suppressed = false;
+    delete process.env.RESPONSE_SHAPING_SUPPRESS;
+    delete process.env.LAND_GATE_WORKER;
     jt.clearKeyCache();
   });
 
@@ -134,7 +136,7 @@ describe('Antigravity adapter', () => {
   const runCliSubprocess = (native: string, payload: Record<string, unknown>, extraEnv?: Record<string, string>) => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
-      if (v !== undefined && k !== 'RESPONSE_SHAPING_FORCE' && k !== 'RESPONSE_SHAPING_SUPPRESS') env[k] = v;
+      if (v !== undefined && k !== 'RESPONSE_SHAPING_FORCE' && k !== 'RESPONSE_SHAPING_SUPPRESS' && k !== 'LAND_GATE_WORKER') env[k] = v;
     }
     env.RESPONSE_SHAPING_STATE_DIR = stateDir;
     env.RESPONSE_SHAPING_ARM = 'llm-recall';
@@ -665,6 +667,66 @@ describe('Antigravity adapter', () => {
     const tpJudge = makeTranscriptPath('conv-judge-internal');
     appendJsonl(tpJudge, [agyUser('You are judge 1 of 2, scoring one real agent completion message.')]);
     expect(tf.sessionKind('antigravity', tpJudge, '/tmp/rs-judge-xyz')).toBe('headless');
+  });
+
+  test('LAND_GATE_WORKER suppresses all Antigravity hooks including PreToolUse and overrides RESPONSE_SHAPING_FORCE', async () => {
+    const sid = 'conv-land-gate-worker';
+    const tp = makeTranscriptPath(sid);
+    appendJsonl(tp, [
+      agyUser('Repair the failing test and output JSON matching schema.'),
+      agyCheckpoint(1),
+      agyToolCalls([{ name: 'write_file', args: { Path: '"/repo/a.ts"' } }], 2),
+      agyToolResult('ok', 3),
+      agyReply('{"status":"repaired","summary":"fixed"}', 4),
+    ]);
+
+    for (const val of ['1', 'true']) {
+      const extra = { LAND_GATE_WORKER: val, RESPONSE_SHAPING_FORCE: '1' };
+      expect(runCliSubprocess('SessionStart', { conversationId: sid, transcriptPath: tp }, extra)).toEqual({});
+      expect(runCliSubprocess('PreInvocation', {
+        conversationId: sid,
+        transcriptPath: tp,
+        invocationNum: 1,
+        lastUserInput: 'Repair the failing test and output JSON matching schema.',
+      }, extra)).toEqual({});
+      expect(runCliSubprocess('PreToolUse', {
+        conversationId: sid,
+        transcriptPath: tp,
+        toolCall: { id: 'tc1', name: 'run_command', args: { CommandLine: 'git commit --no-verify -m x' } },
+      }, extra)).toEqual({ decision: 'allow' });
+      expect(runCliSubprocess('PreToolUse', {
+        conversationId: sid,
+        transcriptPath: tp,
+        toolCall: { id: 'tc2', name: 'ask_question', args: { questions: [{ question: 'Pick?', options: ['a', 'b'] }] } },
+      }, extra)).toEqual({ decision: 'allow' });
+      expect(runCliSubprocess('PostToolUse', {
+        conversationId: sid,
+        transcriptPath: tp,
+        toolCall: { id: 'tc3', name: 'write_file', args: { Path: '/repo/a.ts' } },
+      }, extra)).toEqual({});
+      expect(runCliSubprocess('PostInvocation', {
+        conversationId: sid,
+        transcriptPath: tp,
+        invocationNum: 1,
+        lastUserInput: 'Repair the failing test and output JSON matching schema.',
+      }, extra)).toEqual({});
+      expect(runCliSubprocess('Stop', {
+        conversationId: sid,
+        transcriptPath: tp,
+        terminationReason: 'NO_TOOL_CALL',
+        continuationActive: false,
+      }, extra)).toEqual({ decision: 'allow' });
+    }
+
+    expect(fs.existsSync(path.join(stateDir, `${sid}.json`))).toBe(false);
+    expect(fs.existsSync(path.join(stateDir, `${sid}.anchor`))).toBe(false);
+    const evs = readJsonl('events.jsonl').filter((e) => e.session === sid);
+    expect(evs.length).toBe(14);
+    expect(evs.every((e) => e.suppressed === true && e.kind === 'headless' && (e.fired as unknown[]).length === 0)).toBe(true);
+
+    // Negative control: LAND_GATE_WORKER=0 leaves interactive Antigravity SessionStart active.
+    const activeStart = runCliSubprocess('SessionStart', { conversationId: 'conv-lgw-zero', transcriptPath: tp }, { LAND_GATE_WORKER: '0' });
+    expect(((activeStart.injectSteps as any[])[0]).systemMessage.systemMessage).toContain('# Reply shaping: every user-facing message');
   });
 
   test('subagent session suppressed except PreToolUse safety gate', async () => {
