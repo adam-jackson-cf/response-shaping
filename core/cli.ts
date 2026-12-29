@@ -98,9 +98,18 @@ export function render(harness: string, native: string, r: engine.HookResult): R
   return {};
 }
 
+export function isTruthyEnvFlag(value: string | undefined): boolean {
+  const norm = (value ?? '').trim().toLowerCase();
+  return norm === '1' || norm === 'true' || norm === 'yes';
+}
+
+export function isEnvSuppressed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return isTruthyEnvFlag(env.RESPONSE_SHAPING_SUPPRESS) || isTruthyEnvFlag(env.LAND_GATE_WORKER);
+}
+
 export function kindOf(harness: string, h: engine.HookPayload): string {
-  if (process.env.RESPONSE_SHAPING_FORCE === '1') return 'interactive';
-  if (process.env.RESPONSE_SHAPING_SUPPRESS === '1') return 'headless';
+  if (isEnvSuppressed()) return 'headless';
+  if (isTruthyEnvFlag(process.env.RESPONSE_SHAPING_FORCE)) return 'interactive';
   let hint: string | null = null;
   if (harness === 'claude') {
     if (h.agent_id) {
@@ -124,8 +133,9 @@ export async function handle(
   const event = harness === 'antigravity' && native === 'Stop'
     ? 'stop_antigravity'
     : (Object.hasOwn(NATIVE, native) ? NATIVE[native]! : native);
+  const envSuppressed = isEnvSuppressed();
   engine.runtime.kind = kindOf(harness, h);
-  engine.runtime.suppressed = engine.runtime.kind !== 'interactive' && event !== 'pre_tool';
+  engine.runtime.suppressed = envSuppressed || (engine.runtime.kind !== 'interactive' && event !== 'pre_tool');
   let r: engine.HookResult;
   if (engine.runtime.suppressed) {
     const extra: Record<string, unknown> = event === 'session_start' ? { source: h.source || 'startup' } : {};

@@ -69,6 +69,7 @@ describe('Phase 2: universal ledger, A/B router, Jev tagger, writeup, OMP adapte
     engine.runtime.kind = 'interactive';
     engine.runtime.suppressed = false;
     delete process.env.RESPONSE_SHAPING_SUPPRESS;
+    delete process.env.LAND_GATE_WORKER;
     jt.clearKeyCache();
   });
 

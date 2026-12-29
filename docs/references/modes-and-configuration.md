@@ -47,8 +47,9 @@ When `deterministic_routine` is `true` (default), clean routine Arm B turns with
 | `RESPONSE_SHAPING_ARM` | Force `llm-recall` or `log-writeup` for all harnesses. |
 | `RESPONSE_SHAPING_AB_HARNESSES` | Comma-separated harnesses to split 50/50 between Arm A and Arm B (default: empty / disabled). |
 | `RESPONSE_SHAPING_AB_SALT` | Custom salt for deterministic A/B session hashing. |
-| `RESPONSE_SHAPING_FORCE` | Set to `1` to enable shaping in non-interactive/headless runs (`-p`, `codex exec`). |
-| `RESPONSE_SHAPING_SUPPRESS` | Set to `1` to disable all hooks (used automatically in internal writeup/judge subprocesses). |
+| `RESPONSE_SHAPING_FORCE` | Set to `1` (`true`/`yes`) to enable shaping in non-interactive/headless runs (`-p`, `codex exec`). Overridden by `RESPONSE_SHAPING_SUPPRESS` and `LAND_GATE_WORKER`. |
+| `RESPONSE_SHAPING_SUPPRESS` | Set to `1` (`true`/`yes`) to disable all hooks across every harness (used automatically in internal writeup/judge subprocesses). |
+| `LAND_GATE_WORKER` | When set to `1` (`true`/`yes`) in headless `land-gate` worker runs, disables all response-shaping hooks across every harness so structured worker output is never shaped or interrupted. |
 | `RESPONSE_SHAPING_WRITEUP_BACKEND` | Override configured summarizer backend (`auto`, `agy`, `claude`, `omp`, `codex`, `deterministic`). |
 | `RESPONSE_SHAPING_WRITEUP_MODEL` | Override summarizer model name. |
 | `RESPONSE_SHAPING_DETERMINISTIC_ROUTINE` | Set `0`/`false` to always invoke an LLM in Arm B, or `1`/`true` to serve routine turns deterministically. |

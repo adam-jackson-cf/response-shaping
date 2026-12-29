@@ -27,6 +27,15 @@ function resolveBunBin(): string {
 
 const BUN_BIN = resolveBunBin()
 
+function isTruthyEnvFlag(value: string | undefined): boolean {
+  const norm = (value ?? "").trim().toLowerCase()
+  return norm === "1" || norm === "true" || norm === "yes"
+}
+
+function isEnvSuppressed(): boolean {
+  return isTruthyEnvFlag(process.env.RESPONSE_SHAPING_SUPPRESS) || isTruthyEnvFlag(process.env.LAND_GATE_WORKER)
+}
+
 type Result = {
   context?: string
   decision?: string
@@ -87,6 +96,7 @@ export default function responseShaping(pi: any): void {
   })
 
   pi.on("before_agent_start", async (event: any, ctx: any) => {
+    if (isEnvSuppressed()) return
     const base = ids(ctx)
     turnEpoch.set(base.session_id, (turnEpoch.get(base.session_id) ?? 0) + 1)
     const explicitOrigin = typeof event?.origin === "string" ? event.origin : undefined
@@ -154,6 +164,7 @@ export default function responseShaping(pi: any): void {
   })
 
   pi.on("tool_result", async (event: any, ctx: any) => {
+    if (isEnvSuppressed()) return
     const base = ids(ctx)
     if (nonPromptTurn.get(base.session_id) || injected.get(base.session_id)) return
     const r = await core("tool_done", { ...base, tool_name: event?.toolName })
@@ -163,12 +174,14 @@ export default function responseShaping(pi: any): void {
   })
 
   pi.on("tool_call", async (event: any, ctx: any) => {
+    if (isEnvSuppressed()) return
     if (event?.toolName !== "bash") return
     const r = await core("pre_tool", { ...ids(ctx), tool_name: "Bash", tool_input: { command: event?.input?.command } })
     if (r.decision) return { block: true, reason: r.reason }
   })
 
   pi.on("session_stop", async (event: any, ctx: any) => {
+    if (isEnvSuppressed()) return undefined
     const base = ids(ctx)
     const sid = event?.session_id ?? base.session_id
     const startEpoch = turnEpoch.get(sid) ?? 0
@@ -203,11 +216,13 @@ export default function responseShaping(pi: any): void {
   })
 
   pi.on("session.compacting", async (_event: any, ctx: any) => {
+    if (isEnvSuppressed()) return undefined
     const r = await core("pre_compact", ids(ctx))
     return r.anchor ? { context: [r.anchor] } : undefined
   })
 
   pi.on("session_compact", async (_event: any, ctx: any) => {
+    if (isEnvSuppressed()) return
     const base = ids(ctx)
     const r = await core("session_start", { ...base, source: "compact" })
     const deliveredFull = Boolean(r.context && r.context.includes("# Reply shaping: substantial completion"))

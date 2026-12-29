@@ -70,6 +70,8 @@ describe('Message-shaping fixtures and cross-harness parity', () => {
     engine.runtime.stateDir = stateDir;
     engine.runtime.kind = 'interactive';
     engine.runtime.suppressed = false;
+    delete process.env.RESPONSE_SHAPING_SUPPRESS;
+    delete process.env.LAND_GATE_WORKER;
   });
 
   afterEach(() => {

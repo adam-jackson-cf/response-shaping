@@ -79,6 +79,7 @@ describe('OMP session bug replays and Codex review fixes', () => {
     engine.runtime.suppressed = false;
     process.env.RESPONSE_SHAPING_ARM = 'llm-recall';
     delete process.env.RESPONSE_SHAPING_SUPPRESS;
+    delete process.env.LAND_GATE_WORKER;
   });
 
   afterEach(() => {
